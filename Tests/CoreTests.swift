@@ -70,6 +70,7 @@ final class CoreTests: XCTestCase {
     func testDropsOldAndPromotionalItems() {
         let picked = NewsRanker.pick([
             item("昨天以前的舊聞", "這是一則超過二十四小時以前發布的新聞內容，不應該出現。", hoursAgo: 30),
+            item("今彩539開獎", "今彩539今天開獎，中獎號碼分別為26、14、15、16、07，請民眾對獎。"),
             item("影音節目", "【更多內容 請見影片】 訂閱【自由追新聞】 全新的視界！新聞話題不漏接"),
         ], now: now)
         XCTAssertTrue(picked.isEmpty)

@@ -32,8 +32,15 @@ enum NewsClient {
         return data
     }
 
+    /// 剛解鎖時網路可能還沒接上，失敗就等一秒再試一次。
+    static func dataWithRetry(_ url: URL) async -> Data? {
+        if let first = try? await data(url) { return first }
+        try? await Task.sleep(for: .seconds(1))
+        return try? await data(url)
+    }
+
     static func weather(_ city: City) async -> String? {
-        guard let data = try? await data(Forecast.url(for: city)),
+        guard let data = await dataWithRetry(Forecast.url(for: city)),
               let forecast = try? JSONDecoder().decode(Forecast.self, from: data) else { return nil }
         return forecast.sentence(city: city.name)
     }
@@ -42,7 +49,7 @@ enum NewsClient {
         let feeds = Feed.all + [Feed.trending(.domestic), Feed.trending(.world)]
         let items = await withTaskGroup(of: [NewsItem].self) { group in
             for feed in feeds {
-                group.addTask { (try? await data(feed.url)).map { RSSParser.parse($0, feed: feed) } ?? [] }
+                group.addTask { await dataWithRetry(feed.url).map { RSSParser.parse($0, feed: feed) } ?? [] }
             }
             return await group.reduce(into: [NewsItem]()) { $0 += $1 }
         }
@@ -85,18 +92,14 @@ final class BriefingService {
     private func run(city: City, opening: String?) async {
         isWorking = true
         notice = ""
-        trace("start")
         let butler = Butler.shared
         if let opening { butler.enqueue(opening) }
 
         async let news = NewsClient.topStories()
         let weather = await NewsClient.weather(city)
-        trace("weather fetched")
         guard !Task.isCancelled else { return }
         if let weather { butler.enqueue(weather) }
-        trace("weather queued")
         let (picked, missing) = await news
-        trace("news picked \(picked.count)")
         guard !Task.isCancelled else { return }
 
         guard !picked.isEmpty else {
@@ -111,7 +114,6 @@ final class BriefingService {
         for (index, ranked) in picked.enumerated() {
             let summary = await LocalModel.summarize(ranked.item)
             guard !Task.isCancelled else { return }
-            trace("summary \(index + 1): \(summary)")
             fresh.stories.append(Story(title: ranked.item.title, summary: summary, outlets: ranked.outlets,
                                        region: ranked.item.region, link: ranked.item.link, date: ranked.item.date))
             briefing = fresh
@@ -136,12 +138,6 @@ final class BriefingService {
         notice = "現在抓不到新聞，以下是 \(old.date.formatted(style)) 的晨報。"
         butler.enqueue(notice)
         for story in old.stories { butler.enqueue(story.summary) }
-    }
-
-    private func trace(_ step: String) {
-        #if DEBUG
-        print("TRACE", Date().timeIntervalSince1970, step)
-        #endif
     }
 
     private static var cacheURL: URL {

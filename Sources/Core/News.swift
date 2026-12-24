@@ -183,7 +183,8 @@ enum NewsRanker {
 
     private static func usable(_ item: NewsItem, now: Date) -> Bool {
         let age = now.timeIntervalSince(item.date)
-        guard age > -3600 && age < 86400 else { return false }
+        guard age > -3600 && age < 86400,
+              !["開獎", "中獎號碼", "頭獎"].contains(where: item.title.contains) else { return false }
         if item.trendRank != nil { return true }
         return item.body.count >= 20 && !["訂閱", "更多內容", "請見影片"].contains(where: item.body.contains)
     }
