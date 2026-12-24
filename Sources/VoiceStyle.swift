@@ -28,10 +28,12 @@ enum VoiceChoice: Int, CaseIterable, Identifiable {
     }
 }
 
-enum VoiceSpeed: Double, CaseIterable, Identifiable {
-    case slow = 0.88, normal = 0.96, fast = 1.1
+/// 百分比；存成整數是因為 AppStorage 不支援小數。
+enum VoiceSpeed: Int, CaseIterable, Identifiable {
+    case slow = 88, normal = 96, fast = 110
 
-    var id: Double { rawValue }
+    var id: Int { rawValue }
+    var factor: Float { Float(rawValue) / 100 }
     var label: String {
         switch self {
         case .slow: "慢"
@@ -41,6 +43,6 @@ enum VoiceSpeed: Double, CaseIterable, Identifiable {
     }
 
     static var current: VoiceSpeed {
-        VoiceSpeed(rawValue: UserDefaults.standard.double(forKey: VoiceChoice.speedKey)) ?? .normal
+        VoiceSpeed(rawValue: UserDefaults.standard.integer(forKey: VoiceChoice.speedKey)) ?? .normal
     }
 }

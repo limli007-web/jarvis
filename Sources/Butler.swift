@@ -102,7 +102,7 @@ final class Butler {
                 var samples: [Float]?
                 if voice != .system {
                     samples = await NaturalVoice.shared.synthesize(
-                        sentence, speaker: voice.rawValue, speed: Float(VoiceSpeed.current.rawValue))
+                        sentence, speaker: voice.rawValue, speed: VoiceSpeed.current.factor)
                 }
                 guard current == generation else { return }
                 if let samples, play(samples, generation: current) { continue }
