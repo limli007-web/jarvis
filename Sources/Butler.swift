@@ -2,48 +2,74 @@ import AVFoundation
 import Foundation
 import Observation
 
-/// 管家的說話功能，以及「鬧鐘按鈕 → app」之間的交接。
+/// 管家的聲音。
 @MainActor
 @Observable
 final class Butler {
     static let shared = Butler()
 
-    /// 鬧鐘按下「聽晨報」的時間。app 進入前景後才開口，逾時就作廢。
-    private(set) var greetingRequestedAt: Date?
-
+    private(set) var isSpeaking = false
     @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
+    @ObservationIgnored private let observer = SpeechObserver()
 
-    func requestGreeting() {
-        greetingRequestedAt = Date()
-    }
-
-    func greetIfRequested(name: String) {
-        guard let requested = greetingRequestedAt else { return }
-        greetingRequestedAt = nil
-        guard Date().timeIntervalSince(requested) < 600 else { return }
-        speak(Self.greeting(name: name))
+    private init() {
+        synthesizer.delegate = observer
+        observer.onQueueEvent = { [weak self] in
+            Task { @MainActor in self?.queueChanged() }
+        }
     }
 
     static func greeting(name: String, now: Date = Date()) -> String {
-        let hour = Calendar.current.component(.hour, from: now)
-        let hello = switch hour {
+        let style = Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale(identifier: "zh_TW"))
+        return "\(hello(now))，我是\(name)。現在是\(now.formatted(style))，該起床了。"
+    }
+
+    static func hello(_ now: Date = Date()) -> String {
+        switch Calendar.current.component(.hour, from: now) {
         case 4..<11: "早安"
         case 11..<18: "午安"
         default: "晚安"
         }
-        let style = Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale(identifier: "zh_TW"))
-        return "\(hello)，我是\(name)。現在是\(now.formatted(style))，該起床了。"
     }
 
-    func speak(_ text: String) {
+    /// 打斷目前的話，立刻說這句。
+    func say(_ text: String) {
+        synthesizer.stopSpeaking(at: .immediate)
+        enqueue(text)
+    }
+
+    /// 排在目前的話後面。
+    func enqueue(_ text: String) {
         // .playback：手機靜音時也要出聲。
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
         try? session.setActive(true)
 
-        synthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: "zh-TW")
+        utterance.postUtteranceDelay = 0.25
+        isSpeaking = true
         synthesizer.speak(utterance)
+    }
+
+    func stop() {
+        synthesizer.stopSpeaking(at: .immediate)
+        isSpeaking = false
+    }
+
+    private func queueChanged() {
+        isSpeaking = synthesizer.isSpeaking
+    }
+}
+
+private final class SpeechObserver: NSObject, AVSpeechSynthesizerDelegate {
+    var onQueueEvent: (() -> Void)?
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        onQueueEvent?()
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        onQueueEvent?()
     }
 }

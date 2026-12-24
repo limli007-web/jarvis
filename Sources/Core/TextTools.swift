@@ -1,0 +1,48 @@
+import Foundation
+
+enum TextTools {
+    /// 中文沒有空格分詞，用相鄰兩字當比對單位。
+    static func bigrams(_ text: String) -> Set<String> {
+        let chars = text.lowercased().filter { $0.isLetter || $0.isNumber }.map(String.init)
+        guard chars.count > 1 else { return Set(chars) }
+        return Set(zip(chars, chars.dropFirst()).map { $0 + $1 })
+    }
+
+    /// a 有多少比例出現在 b 裡。
+    static func containment(_ a: Set<String>, in b: Set<String>) -> Double {
+        a.isEmpty ? 0 : Double(a.intersection(b).count) / Double(a.count)
+    }
+
+    static func stripHTML(_ html: String) -> String {
+        var text = html.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+        for (entity, char) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""),
+                               ("&#39;", "'"), ("&amp;", "&")] {
+            text = text.replacingOccurrences(of: entity, with: char)
+        }
+        return text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func numbers(in text: String) -> Set<String> {
+        let plain = text.replacingOccurrences(of: ",", with: "")
+        let regex = try! NSRegularExpression(pattern: "[0-9]+(?:\\.[0-9]+)?")
+        return Set(regex.matches(in: plain, range: NSRange(plain.startIndex..., in: plain))
+            .compactMap { Range($0.range, in: plain).map { String(plain[$0]) } })
+    }
+
+    /// 取前幾個完整句子；結尾被媒體截斷的半句會丟掉。
+    static func leadingSentences(_ text: String, count: Int = 2) -> String {
+        var sentences: [String] = []
+        var current = ""
+        for char in text {
+            current.append(char)
+            if "。！？".contains(char) {
+                sentences.append(current)
+                current = ""
+                if sentences.count == count { break }
+            }
+        }
+        if !sentences.isEmpty { return sentences.joined() }
+        return text.trimmingCharacters(in: CharacterSet(charactersIn: ".… "))
+    }
+}

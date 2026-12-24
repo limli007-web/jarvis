@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "2"
     TARGETED_DEVICE_FAMILY: "1"
 targets:
   Jarvis:
@@ -17,6 +17,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.jarvis.butler
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: Generated/Info.plist
       properties:
@@ -27,8 +28,21 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSAlarmKitUsageDescription: 賈維斯需要鬧鐘權限，才能在你設定的時間叫你起床。
+        NSMicrophoneUsageDescription: 賈維斯用麥克風聽你說話，聲音只在手機上處理。
+        NSSpeechRecognitionUsageDescription: 賈維斯在手機上把你說的話轉成文字。
+        UIBackgroundModes: [audio]
+  JarvisTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{target: Jarvis}]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   Jarvis:
     build:
       targets:
         Jarvis: all
+    test:
+      targets: [JarvisTests]
