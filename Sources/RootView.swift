@@ -18,6 +18,12 @@ struct RootView: View {
             }
         }
         .statusBarHidden(showsEntry)
+        .sheet(item: $router.incident) { IncidentView(request: $0) }
+        #if DEBUG
+        .sheet(isPresented: .constant(UserDefaults.standard.string(forKey: "openPage") == "permissions")) {
+            NavigationStack { PermissionView() }
+        }
+        #endif
     }
 
     private func enter() {
@@ -34,19 +40,25 @@ struct RootView: View {
         .tint(.accentColor)
         .environment(alarms)
         .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .background { WeatherAlertService.scheduleBackgroundRefresh() }
             guard phase == .active else { return }
             alarms.refresh()
             runPending()
             BatteryMonitor.shared.start()
             Task { await alarms.updateOldAlarmText() }
             Task { if VoiceChoice.current != .system { await NaturalVoice.shared.prepare() } }
-            Task { await WeatherPlace.askPermissionIfNeeded() }
+            Task {
+                await WeatherPlace.askPermissionIfNeeded()
+                if WeatherAlertService.isOn { _ = await WeatherAlertService.requestPermission() }
+                await WeatherAlertService.refresh(inBackground: false)
+            }
         }
         .onChange(of: router.pending) { if scenePhase == .active { runPending() } }
         #if DEBUG
         .task {
             let options = UserDefaults.standard
             if let tab = options.string(forKey: "startTab").flatMap(AppTab.init) { router.tab = tab }
+            if let text = options.string(forKey: "incident") { showsEntry = false; router.incident = IncidentRequest(text: text) }
             if options.bool(forKey: "autoBriefing") { router.request(.briefing) }
         }
         #endif

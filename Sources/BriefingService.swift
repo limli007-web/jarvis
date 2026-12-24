@@ -45,7 +45,7 @@ enum NewsClient {
         return forecast.sentence(city: city.name)
     }
 
-    static func topStories(now: Date = Date()) async -> (picked: [RankedNews], missing: [String]) {
+    static func topStories(boost: [Topic: Double] = [:], now: Date = Date()) async -> (picked: [RankedNews], missing: [String]) {
         let feeds = Feed.all + [Feed.trending(.domestic), Feed.trending(.world)]
         let items = await withTaskGroup(of: [NewsItem].self) { group in
             for feed in feeds {
@@ -56,7 +56,7 @@ enum NewsClient {
         let direct = Set(items.filter { $0.trendRank == nil }.map(\.outlet))
         var missing = Set(Feed.all.map(\.outlet)).subtracting(direct).sorted()
         if !items.contains(where: { $0.trendRank != nil }) { missing.append(Feed.trendingOutlet) }
-        return (NewsRanker.pick(items, now: now), missing)
+        return (NewsRanker.pick(items, now: now, boost: boost), missing)
     }
 }
 
@@ -96,10 +96,16 @@ final class BriefingService {
         butler.enqueue(opening ?? "主人，\(Butler.hello())。為你播報今天的重點。")
         if let battery = BatteryMonitor.shared.dueReminder() { butler.enqueue(battery) }
 
-        async let news = NewsClient.topStories()
-        let weather = await NewsClient.weather(await WeatherPlace.resolve())
+        HabitStore.shared.learn { $0.used("briefing", at: Date()) }
+        async let news = NewsClient.topStories(boost: HabitStore.shared.active.topicBoost)
+        let place = await WeatherPlace.resolve()
+        async let slots = WeatherAlertService.slots(for: place)
+        let weather = await NewsClient.weather(place)
+        let rain = RainPlanner.todaySentence(await slots, now: Date())
         guard !Task.isCancelled else { return }
         if let weather { butler.enqueue(weather) }
+        if let rain { butler.enqueue(rain) }
+        if let schedule = PersonalData.schedule(daysAhead: 0) { butler.enqueue(schedule) }
         if let due = LedgerStore.shared.snapshot?.dueSoonSentence(now: Date()) { butler.enqueue(due) }
         let (picked, missing) = await news
         guard !Task.isCancelled else { return }

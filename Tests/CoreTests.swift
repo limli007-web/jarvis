@@ -141,7 +141,7 @@ final class CoreTests: XCTestCase {
     func testSpokenExpenses() {
         func parse(_ text: String) -> SpokenExpense? { SpokenExpense.parse(text) }
         XCTAssertEqual(parse("，午餐 120 元"), .init(item: "午餐", amount: 120, pay: .cash, daysAgo: 0))
-        XCTAssertEqual(parse("昨天計程車250塊刷卡"), .init(item: "計程車", amount: 250, pay: .card, daysAgo: 1))
+        XCTAssertEqual(parse("昨天計程車250塊刷卡"), .init(item: "計程車", amount: 250, pay: .card, daysAgo: 1, saidPay: true))
         XCTAssertEqual(parse("買3杯咖啡 1,180 元。"), .init(item: "買3杯咖啡", amount: 1180, pay: .cash, daysAgo: 0))
         XCTAssertEqual(parse("晚餐一百二十元"), .init(item: "晚餐", amount: 120, pay: .cash, daysAgo: 0))
         XCTAssertNil(parse("午餐"))
@@ -171,6 +171,202 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(ledger.spendingSentence(now: try XCTUnwrap(LedgerText.date("2027-01-02")), waiting: []).contains("重新同步"))
         XCTAssertNil(LedgerSnapshot.parse("午餐 120"))
         print("LIVE payload:", ExpensePayload(items: [.init(id: "man-1798120800000", d: "2026-12-24", a: 120, m: "午餐", pay: "cash")]).text() ?? "")
+    }
+
+    // MARK: 天氣提醒
+
+    private var taipei: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Taipei")!
+        return calendar
+    }
+
+    private func moment(_ text: String) -> Date { DispatchParser.date(text)! }
+
+    private func hours(from start: Date, count: Int = 72, rainAt: Set<Int> = [], snowAt: Set<Int> = []) -> [HourSlot] {
+        (0..<count).map { HourSlot(start: start.addingTimeInterval(Double($0) * 3600), rain: rainAt.contains($0) ? 2 : 0,
+                                   chance: rainAt.contains($0) ? 80 : 10, snow: snowAt.contains($0) ? 1 : 0) }
+    }
+
+    func testRainAlertComesOneHourBefore() {
+        let start = moment("2026-12-25 08:00")
+        // 15–17 點同一場雨只提醒一次；隔天凌晨 3 點的雨不吵人；隔天 7 點的雨改在 6:30 提醒。
+        let slots = hours(from: start, rainAt: [7, 8, 9, 19, 23])
+        let alerts = RainPlanner.plan(slots, city: "桃園市", now: moment("2026-12-25 08:10"), calendar: taipei)
+        XCTAssertEqual(alerts.map(\.start), [moment("2026-12-25 15:00"), moment("2026-12-26 07:00")])
+        XCTAssertEqual(alerts.map(\.fireAt), [moment("2026-12-25 14:00"), moment("2026-12-26 06:30")])
+        XCTAssertTrue(alerts[0].body.contains("15:00"))
+        XCTAssertEqual(RainPlanner.todaySentence(slots, now: start, calendar: taipei), "今天大約 15:00 會開始下雨。")
+    }
+
+    func testOvernightRainIsMentionedInTheMorning() {
+        let start = moment("2026-12-25 22:00")
+        let alerts = RainPlanner.plan(hours(from: start, count: 24, rainAt: Set(5...12)), city: "桃園市",
+                                      now: start.addingTimeInterval(60), calendar: taipei)
+        XCTAssertEqual(alerts.map(\.fireAt), [moment("2026-12-26 06:30")])
+        XCTAssertTrue(alerts.first?.body.contains("早上還在下雨") ?? false)
+        XCTAssertTrue(RainPlanner.isRainy(HourSlot(start: start, rain: 0.1, chance: 94, snow: 0)))
+        XCTAssertFalse(RainPlanner.isRainy(HourSlot(start: start, rain: 0.1, chance: 55, snow: 0)))
+    }
+
+    func testRainSoonFiresNowAndSnowOneDayAhead() {
+        let start = moment("2026-12-25 08:00")
+        let soon = RainPlanner.plan(hours(from: start, rainAt: [1]), city: "桃園市", now: moment("2026-12-25 08:25"), calendar: taipei)
+        XCTAssertEqual(soon.count, 1)
+        XCTAssertNil(soon[0].fireAt)
+        let snow = RainPlanner.plan(hours(from: start, snowAt: [50, 51]), city: "南投縣", now: start, calendar: taipei)
+        XCTAssertEqual(snow.map(\.kind), [.snow])
+        XCTAssertEqual(snow[0].fireAt, start.addingTimeInterval(26 * 3600))
+        XCTAssertTrue(snow[0].body.contains("後天"))
+    }
+
+    // MARK: 突發事故
+
+    func testParsesEveryCityLayout() {
+        let kaohsiung = """
+            <table id="dataTable"><tr><th width="1%">序 號</th><th>受理時間</th><th>案類</th><th>案別</th><th>發生地點</th><th>派遣分隊</th><th>執行狀況</th></tr>
+            <tr><td>2</td><td>2026/12/25 01:00:17</td><td>火災</td><td>汽機車</td><td>高雄市楠梓區朝仁路</td><td>後勁分隊,楠梓分隊</td><td>已出動</td></tr></table>
+            """
+        let taoyuan = """
+            <div class="table "><div class="tr"><div class="th">發生時間</div><div class="th">案類</div></div>
+            <div class="tr"><div class="td text-nowrap"><span class="title">發生時間</span><date>2026-12-24 23:05</date></div>
+            <div class="td"><span class="title">案類</span>火災</div><div class="td"><span class="title">案別</span>一般(集合)住宅</div>
+            <div class="td"><span class="title">發生地點</span>桃園市桃園區南華街</div>
+            <div class="td text-left"><span class="title">派遣分隊</span>三民分隊,埔子分隊</div></div></div>
+            """
+        let taichung = """
+            <ul class="list rwd-table"><li class="list_head"><span class="w15">受理時間</span></li><li>
+            <span class="w15 list_word" data-th="受理時間：">2026/12/25 00:56:07</span><span class="w15 list_word" data-th="案類：">緊急救護</span>
+            <span class="w15 list_word" data-th="案別">急病</span><span class="w25 list_word" data-th="發生地點：">大雅區中山北路117巷
+            <button type="button" js_addr="x"><span class="sr-only">google 地圖</span></button>
+            <div class="modal fade map_box" id="exampleModal"><div class="modal-body"><iframe id="map"></iframe></div>
+            <div class="modal-footer">發生地點：大雅區中山北路117巷 </div></div></span>
+            <span class="w20 list_word" data-th="派遣分隊：">大雅分隊</span><span class="w10 list_word" data-th="執行狀況：">已出動</span></li></ul>
+            """
+        let changhua = """
+            <li class="list_date"><span data-th="受理時間：" class="w20"><span class="sr-only">受理時間</span>2026/12/25 00:47:22</span>
+            <span data-th="案類：" class="w10"><span class="sr-only">案類</span>緊急救護</span><span data-th="發生地點：" class="w25"><span class="sr-only">發生地點</span><a href="#">福興鄉番婆街 <img src="x"></a></span>
+            <span data-th="派遣分隊：" class="w15"><span class="sr-only">派遣分隊</span>福興分隊</span></li>
+            """
+        let nantou = """
+            <tr><td data-th="受理案件">2026-12-25 00:25</td><td data-th="案類" class="x">緊急救護</td><td data-th="案別">車禍</td>
+            <td data-th="發生地點">南投縣水里鄉中山路</td><td data-th="派遣分隊">水里分隊</td><td data-th="執行狀況"><span>已返隊</span></td></tr>
+            """
+        XCTAssertEqual(DispatchParser.parse(kaohsiung), [Dispatch(time: moment("2026/12/25 01:00"), type: "火災", detail: "汽機車",
+            place: "高雄市楠梓區朝仁路", units: ["後勁分隊", "楠梓分隊"], state: "已出動")])
+        XCTAssertEqual(DispatchParser.parse(taoyuan), [Dispatch(time: moment("2026-12-24 23:05"), type: "火災", detail: "一般(集合)住宅",
+            place: "桃園市桃園區南華街", units: ["三民分隊", "埔子分隊"], state: "")])
+        XCTAssertEqual(DispatchParser.parse(taichung), [Dispatch(time: moment("2026/12/25 00:56"), type: "緊急救護", detail: "急病",
+            place: "大雅區中山北路117巷", units: ["大雅分隊"], state: "已出動")])
+        XCTAssertEqual(DispatchParser.parse(changhua).first?.place, "福興鄉番婆街")
+        XCTAssertEqual(DispatchParser.parse(nantou).first?.state, "已返隊")
+    }
+
+    func testIncidentQuestions() {
+        XCTAssertTrue(IncidentQuery.isIncident("桃園中正路冒出滾滾濃煙"))
+        XCTAssertTrue(IncidentQuery.isIncident("附近發生什麼事？"))
+        XCTAssertFalse(IncidentQuery.isIncident("火災險怎麼買"))
+        XCTAssertFalse(IncidentQuery.isIncident("地震為什麼會發生"))
+        let query = IncidentQuery("臺中西屯冒濃煙")
+        XCTAssertEqual(query.county, "台中市")
+        XCTAssertEqual(query.kind, .fire)
+        XCTAssertTrue(query.isRelevant("西屯工廠火警竄濃煙"))
+        XCTAssertFalse(query.isRelevant("台中市長明天宣誓就職"))
+        XCTAssertEqual(LedgerText.clock(LedgerText.date("2026-12-25")!.addingTimeInterval(17 * 3600 + 300)), "17:05")
+        XCTAssertEqual(Command.parse("桃園中正路冒出滾滾濃煙"), .incident("桃園中正路冒出滾滾濃煙"))
+    }
+
+    func testIncidentPrefersMatchingPlaceAndPutsSafetyFirst() {
+        let now = moment("2026-12-25 01:00")
+        func item(_ time: String, _ type: String, _ place: String) -> Dispatch {
+            Dispatch(time: moment(time), type: type, detail: "", place: place, units: ["甲分隊", "乙分隊"], state: "")
+        }
+        let query = IncidentQuery("桃園蘆竹南崁路冒濃煙")
+        let list = IncidentReport.relevant([item("2026-12-25 00:58", "火災", "桃園市中壢區中山路"), item("2026-12-25 00:40", "火災", "桃園市蘆竹區南崁路"),
+                                            item("2026-12-25 00:59", "緊急救護", "桃園市蘆竹區南崁路"), item("2026-12-24 20:00", "火災", "桃園市蘆竹區南崁路")], query: query, now: now)
+        XCTAssertEqual(list.map(\.place), ["桃園市蘆竹區南崁路", "桃園市中壢區中山路"])
+        var report = IncidentReport(query: query, county: "桃園市", checkedAt: now)
+        report.fire = .ok
+        XCTAssertTrue(report.sentence().contains("打 119"))
+        XCTAssertTrue(report.sentence().contains("不代表沒事"))
+        report.dispatches = list
+        XCTAssertTrue(report.sentence().contains("桃園市蘆竹區南崁路，出動甲分隊等 2 個單位"))
+    }
+
+    func testRoadEventsAndOfficialAlerts() throws {
+        let page = """
+            {"result":[{"roadtype":"事故","happendate":"2026-12-25","happentime":"00:28:00.0000000","UID":"1","road":"","areaNm":"國道1號","y1":"24.99","x1":"121.30","comment":"追撞"},
+            {"roadtype":"道路施工","happendate":"2026-12-25","happentime":"00:28:00.0","UID":"2","road":null,"areaNm":"台9","y1":"24.99","x1":"121.30","comment":"施工"}]}
+            """
+        let events = try JSONDecoder().decode(RoadEvent.Page.self, from: Data(page.utf8)).result
+        XCTAssertEqual(RoadEvent.nearby(events, place: .init(latitude: 25, longitude: 121.31), now: moment("2026-12-25 01:00")).map(\.UID), ["1"])
+        let feed = """
+            {"entry":[{"id":"a","title":"降雨","author":{"name":"中央氣象署"},"summary":{"@type":"html","#text":"臺中市有大雨"},"status":"Actual","msgType":"Alert","expires":"2026/12/25 上午 03:09:00"}]}
+            """
+        let alert = try XCTUnwrap(JSONDecoder().decode(OfficialAlert.Feed.self, from: Data(feed.utf8)).entry.first)
+        XCTAssertTrue(alert.isActive(moment("2026-12-25 03:00")))
+        XCTAssertFalse(alert.isActive(moment("2026-12-25 03:30")))
+        XCTAssertTrue(alert.concerns("台中市"))
+        XCTAssertFalse(alert.concerns("桃園市"))
+    }
+
+    // MARK: 習慣
+
+    func testHabitsNeedEnoughEvidence() {
+        var habits = Habits()
+        for _ in 0..<2 { habits.paid("午餐", with: "card") }
+        XCTAssertNil(habits.usualPay(for: "午餐"))
+        habits.paid("午餐", with: "card")
+        XCTAssertEqual(habits.usualPay(for: "午餐"), "card")
+        for _ in 0..<4 { habits.opened(.tech) }
+        XCTAssertTrue(habits.topicBoost.isEmpty)
+        habits.opened(.money)
+        XCTAssertGreaterThan(habits.topicBoost[.tech] ?? 0, habits.topicBoost[.money] ?? 0)
+
+        let now = Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: Date())!
+        for day in 1...3 { habits.used("briefing", at: now.addingTimeInterval(Double(-day) * 86400)) }
+        XCTAssertEqual(habits.suggestion(now: now), "briefing")
+        XCTAssertNil(habits.suggestion(now: now.addingTimeInterval(6 * 3600)))
+        habits.used("briefing", at: now)
+        XCTAssertNil(habits.suggestion(now: now))
+        habits.forget(.pay("午餐"))
+        XCTAssertNil(habits.usualPay(for: "午餐"))
+    }
+
+    func testFactSuggestions() {
+        XCTAssertNotNil(FactSpotter.fact(in: "我對花生過敏"))
+        XCTAssertNotNil(FactSpotter.fact(in: "我每天六點半起床"))
+        XCTAssertNil(FactSpotter.fact(in: "我喜歡什麼？"))
+        XCTAssertNil(FactSpotter.fact(in: "水為什麼會沸騰"))
+    }
+
+    // MARK: 跨 app
+
+    func testReminderTimes() {
+        let now = moment("2026-12-25 10:00")
+        func parse(_ text: String) -> ReminderDraft? { ReminderDraft.parse(text, now: now, calendar: taipei) }
+        XCTAssertEqual(parse("提醒我明天下午三點半打給媽媽"), .init(title: "打給媽媽", date: moment("2026-12-26 15:30")))
+        XCTAssertEqual(parse("30分鐘後提醒我關火"), .init(title: "關火", date: moment("2026-12-25 10:30")))
+        XCTAssertEqual(parse("提醒我一小時半後開會"), .init(title: "開會", date: moment("2026-12-25 11:30")))
+        XCTAssertEqual(parse("提醒我今晚8點倒垃圾"), .init(title: "倒垃圾", date: moment("2026-12-25 20:00")))
+        XCTAssertEqual(parse("提醒我3點吃藥"), .init(title: "吃藥", date: moment("2026-12-25 15:00")))
+        XCTAssertNil(parse("提醒我買牛奶"))
+    }
+
+    func testAppCommands() {
+        XCTAssertEqual(Command.parse("打開 LINE"), .openApp(" LINE"))
+        XCTAssertEqual(LinkedApp.find("打開 line")?.url.scheme, "line")
+        XCTAssertEqual(Command.parse("執行捷徑 回家模式"), .shortcut("回家模式"))
+        XCTAssertEqual(Command.parse("明天有什麼行程"), .schedule(1))
+        XCTAssertEqual(Command.parse("幫我回覆：明天可以吃飯嗎"), .reply("明天可以吃飯嗎"))
+    }
+
+    func testLiveIncident() async {
+        let report = await IncidentClient.report(IncidentQuery("台中附近救護車好多"))
+        print("LIVE incident fire \(report.fire) \(report.dispatches.count) road \(report.road) alert \(report.alert) \(report.alerts.map(\.title)) news \(report.newsStatus) \(report.news.count)")
+        print("LIVE incident says:", report.sentence())
+        let slots = await WeatherAlertService.slots(for: City.named("台北"))
+        print("LIVE hourly \(slots.count)", RainPlanner.plan(slots, city: "台北市", now: Date()).map(\.body))
     }
 
     /// 真實網路：只印出結果供檢查，來源暫時斷線不算失敗。

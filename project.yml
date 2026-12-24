@@ -10,8 +10,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.5.0"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "0.6.0"
+    CURRENT_PROJECT_VERSION: "6"
     TARGETED_DEVICE_FAMILY: "1"
 targets:
   Jarvis:
@@ -43,7 +43,10 @@ targets:
         NSLocationWhenInUseUsageDescription: 賈維斯用大概位置查詢你所在地的天氣。
         NSMicrophoneUsageDescription: 賈維斯用麥克風聽你說話，聲音只在手機上處理。
         NSSpeechRecognitionUsageDescription: 賈維斯在手機上把你說的話轉成文字。
-        UIBackgroundModes: [audio]
+        UIBackgroundModes: [audio, fetch]
+        BGTaskSchedulerPermittedIdentifiers: [app.jarvis.weather-refresh]
+        NSCalendarsFullAccessUsageDescription: 賈維斯讀取行事曆，才能在晨報和對話中告訴你行程。
+        NSRemindersFullAccessUsageDescription: 賈維斯把你說的提醒加進「提醒事項」。
   JarvisTests:
     type: bundle.unit-test
     platform: iOS

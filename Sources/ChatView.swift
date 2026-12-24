@@ -38,7 +38,7 @@ struct ChatView: View {
     private var hints: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("按麥克風說話，停頓後會自動送出。").font(.headline)
-            Text("「記住，我對花生過敏」\n「你記得什麼？」\n「今天天氣如何？」\n「播報今天的新聞」\n「記帳，午餐 120 元」\n「這個月花了多少？」")
+            Text("「記住，我對花生過敏」\n「你記得什麼？」\n「今天天氣如何？」\n「播報今天的新聞」\n「記帳，午餐 120 元」\n「這個月花了多少？」\n「提醒我明天下午三點打給媽媽」\n「附近冒濃煙，發生什麼事？」")
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -50,6 +50,14 @@ struct ChatView: View {
                 Text(listener.phase == .preparing ? "準備中，第一次會下載語言資料…"
                      : listener.transcript.isEmpty ? "請說…" : listener.transcript)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let fact = chat.suggestedFact {
+                HStack {
+                    Text("要記住「\(fact)」嗎？").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("記住") { chat.acceptFact(store: store) }
+                    Button("不用") { chat.declineFact() }.tint(.secondary)
+                }
+                .controlSize(.small)
             }
             if !problem.isEmpty { Text(problem).font(.footnote).foregroundStyle(.red) }
             HStack(spacing: 10) {

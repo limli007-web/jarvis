@@ -13,6 +13,14 @@ enum TextTools {
         a.isEmpty ? 0 : Double(a.intersection(b).count) / Double(a.count)
     }
 
+    /// 每個符合處回傳 [整段, 群組1, 群組2…]。
+    static func matches(_ pattern: String, in text: String) -> [[String]] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).map { match in
+            (0..<match.numberOfRanges).map { Range(match.range(at: $0), in: text).map { String(text[$0]) } ?? "" }
+        }
+    }
+
     static func stripHTML(_ html: String) -> String {
         var text = html.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
         for (entity, char) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""),
