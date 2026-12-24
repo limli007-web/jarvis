@@ -20,10 +20,12 @@ struct Feed: Sendable {
         ]) + feeds("BBC 中文", "https://feeds.bbci.co.uk/zhongwen/trad/", [("rss.xml", .world)])
     }()
 
-    /// 只用標題的排名判斷哪些事比較重大，不當作內容來源。
+    static let trendingOutlet = "Google 新聞"
+
+    /// 熱門排行：每則附有各家媒體的相關報導，可看出哪些事比較重大。
     static func trending(_ region: Region) -> Feed {
         let topic = region == .domestic ? "NATION" : "WORLD"
-        return Feed(outlet: "Google 新聞", region: region, url: URL(
+        return Feed(outlet: trendingOutlet, region: region, url: URL(
             string: "https://news.google.com/rss/headlines/section/topic/\(topic)?hl=zh-TW&gl=TW&ceid=TW:zh-Hant")!)
     }
 }
@@ -35,6 +37,10 @@ struct NewsItem: Sendable, Equatable {
     var date: Date
     var outlet: String
     var region: Region
+    /// 在熱門排行中的名次（0 起算）；一般媒體來源為 nil。
+    var trendRank: Int?
+    /// 熱門排行列出的其他報導媒體。
+    var alsoReportedBy: Set<String> = []
 
     var isTruncated: Bool { body.hasSuffix("…") || body.hasSuffix("...") }
 }
@@ -96,17 +102,35 @@ final class RSSParser: NSObject, XMLParserDelegate {
         // 只接受 https，避免新聞來源塞入會開啟其他 app 的連結。
         guard !title.isEmpty, let link = URL(string: field("link")), link.scheme == "https",
               let date = Self.date(field("pubDate")) else { return }
+        if feed.outlet == Feed.trendingOutlet {
+            items.append(trendingItem(title: title, link: link, date: date, related: field("description")))
+            return
+        }
         let body = TextTools.stripHTML(field("description"))
-            .replacingOccurrences(of: "^（中央社[^）]*）", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "^（中央社[^）]*）\\s*", with: "", options: .regularExpression)
         items.append(NewsItem(title: title, body: body, link: link, date: date,
                               outlet: feed.outlet, region: feed.region))
     }
+
+    /// 標題格式是「標題 - 媒體」；說明欄是相關報導清單，媒體名放在 <font> 裡。
+    private func trendingItem(title: String, link: URL, date: Date, related: String) -> NewsItem {
+        var headline = title
+        var outlet = feed.outlet
+        if let dash = title.range(of: " - ", options: .backwards) {
+            headline = String(title[..<dash.lowerBound])
+            outlet = String(title[dash.upperBound...])
+        }
+        let regex = try! NSRegularExpression(pattern: "<font[^>]*>([^<]+)</font>")
+        let names = regex.matches(in: related, range: NSRange(related.startIndex..., in: related))
+            .compactMap { Range($0.range(at: 1), in: related).map { TextTools.stripHTML(String(related[$0])) } }
+        return NewsItem(title: headline, body: "", link: link, date: date, outlet: outlet, region: feed.region,
+                        trendRank: items.count, alsoReportedBy: Set(names))
+    }
 }
 
-/// 規則固定，同樣的輸入一定得到同樣的排序：
-/// 多家媒體報導 > 熱門排行 > 新舊。
+/// 規則固定，同樣的輸入一定得到同樣的排序：熱門名次、報導媒體數、新舊。
 enum NewsRanker {
-    static let threshold = 0.4
+    static let threshold = 0.45
 
     private struct Entry {
         let item: NewsItem
@@ -114,42 +138,44 @@ enum NewsRanker {
         let full: Set<String>
     }
 
-    static func pick(_ items: [NewsItem], trending: [Region: [String]], now: Date,
-                     domestic: Int = 3, world: Int = 2) -> [RankedNews] {
-        let entries = items
-            .filter { usable($0, now: now) }
-            .sorted { $0.date > $1.date }
-            .map { Entry(item: $0, title: TextTools.bigrams($0.title),
-                         full: TextTools.bigrams($0.title + " " + $0.body)) }
+    static func pick(_ items: [NewsItem], now: Date, domestic: Int = 3, world: Int = 2) -> [RankedNews] {
+        let clusters = clusters(items.filter { usable($0, now: now) })
+        let scored = clusters.map { (cluster: $0, score: score($0, now: now)) }
+            .sorted { $0.score > $1.score }
 
-        var clusters: [[Entry]] = []
-        for entry in entries {
-            if let index = clusters.firstIndex(where: { sameStory(entry, $0[0]) }) {
-                clusters[index].append(entry)
-            } else {
-                clusters.append([entry])
+        func top(_ region: Region, _ count: Int) -> [RankedNews] {
+            scored.filter { $0.cluster[0].region == region }.prefix(count).map { entry in
+                let lead = representative(entry.cluster)
+                let others = outlets(entry.cluster).subtracting([lead.outlet]).sorted()
+                return RankedNews(item: lead, outlets: [lead.outlet] + others)
             }
         }
+        return top(.domestic, domestic) + top(.world, world)
+    }
 
-        let trends = trending.mapValues { $0.map(headlineBigrams) }
-        let scored = clusters.map { cluster in
-            (cluster: cluster, score: score(cluster, trends: trends, now: now))
-        }.sorted { $0.score > $1.score }
-
-        let ranked = scored.map { entry -> RankedNews in
-            let lead = representative(entry.cluster)
-            let others = Set(entry.cluster.map(\.item.outlet)).subtracting([lead.outlet]).sorted()
-            return RankedNews(item: lead, outlets: [lead.outlet] + others)
+    /// 熱門排行先當群組的種子，其他媒體的報導再併進去。
+    private static func clusters(_ items: [NewsItem]) -> [[NewsItem]] {
+        let ordered = items.sorted {
+            ($0.trendRank ?? .max, $1.date) < ($1.trendRank ?? .max, $0.date)
         }
-        let home = ranked.filter { $0.item.region == .domestic }
-        let abroad = ranked.filter { $0.item.region == .world }
-        return Array(home.prefix(domestic)) + Array(abroad.prefix(world))
+        var groups: [[Entry]] = []
+        for item in ordered {
+            let entry = Entry(item: item, title: TextTools.bigrams(item.title),
+                              full: TextTools.bigrams(item.title + " " + item.body))
+            if let index = groups.firstIndex(where: { sameStory(entry, $0[0]) }) {
+                groups[index].append(entry)
+            } else {
+                groups.append([entry])
+            }
+        }
+        return groups.map { $0.map(\.item) }
     }
 
     private static func usable(_ item: NewsItem, now: Date) -> Bool {
         let age = now.timeIntervalSince(item.date)
-        return age > -3600 && age < 86400 && item.body.count >= 20
-            && !["訂閱", "更多內容", "請見影片"].contains(where: item.body.contains)
+        guard age > -3600 && age < 86400 else { return false }
+        if item.trendRank != nil { return true }
+        return item.body.count >= 20 && !["訂閱", "更多內容", "請見影片"].contains(where: item.body.contains)
     }
 
     private static func sameStory(_ a: Entry, _ b: Entry) -> Bool {
@@ -158,28 +184,21 @@ enum NewsRanker {
                    TextTools.containment(b.title, in: a.full)) >= threshold
     }
 
-    /// Google 標題結尾是「 - 媒體名」，比對前去掉。
-    private static func headlineBigrams(_ headline: String) -> Set<String> {
-        let title = headline.range(of: " - ", options: .backwards).map { String(headline[..<$0.lowerBound]) }
-        return TextTools.bigrams(title ?? headline)
+    private static func outlets(_ cluster: [NewsItem]) -> Set<String> {
+        cluster.reduce(into: []) { $0.formUnion($1.alsoReportedBy.union([$1.outlet])) }
     }
 
-    private static func score(_ cluster: [Entry], trends: [Region: [Set<String>]], now: Date) -> Double {
-        let coverage = Double(Set(cluster.map(\.item.outlet)).count - 1) * 4
-        let newest = cluster.map(\.item.date).max() ?? now
-        let freshness = max(0, 1 - now.timeIntervalSince(newest) / 86400)
-        let headlines = trends[cluster[0].item.region] ?? []
-        let rank = headlines.firstIndex { headline in
-            cluster.contains {
-                max(TextTools.containment(headline, in: $0.full),
-                    TextTools.containment($0.title, in: headline)) >= threshold
-            }
-        }
-        return coverage + freshness + (rank.map { max(1, 8 - Double($0) * 0.2) } ?? 0)
+    private static func score(_ cluster: [NewsItem], now: Date) -> Double {
+        let coverage = Double(min(outlets(cluster).count - 1, 5)) * 1.5
+        let trend = cluster.compactMap(\.trendRank).min().map { max(0, 8 - Double($0) * 0.3) } ?? 0
+        let newest = cluster.map(\.date).max() ?? now
+        return coverage + trend + max(0, 1 - now.timeIntervalSince(newest) / 86400)
     }
 
-    private static func representative(_ cluster: [Entry]) -> NewsItem {
-        cluster.map(\.item).max { a, b in
+    /// 優先用內文完整的那篇；都沒有內文時只剩標題。
+    private static func representative(_ cluster: [NewsItem]) -> NewsItem {
+        cluster.max { a, b in
+            if a.body.isEmpty != b.body.isEmpty { return a.body.isEmpty }
             if a.isTruncated != b.isTruncated { return a.isTruncated }
             return a.body.count < b.body.count
         }!

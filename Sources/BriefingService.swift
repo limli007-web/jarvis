@@ -39,23 +39,17 @@ enum NewsClient {
     }
 
     static func topStories(now: Date = Date()) async -> (picked: [RankedNews], missing: [String]) {
-        await withTaskGroup(of: (Feed, Bool, [NewsItem]).self) { group in
-            let trends = [Feed.trending(.domestic), Feed.trending(.world)]
-            for feed in Feed.all + trends {
-                group.addTask {
-                    let items = (try? await data(feed.url)).map { RSSParser.parse($0, feed: feed) } ?? []
-                    return (feed, feed.outlet == trends[0].outlet, items)
-                }
+        let feeds = Feed.all + [Feed.trending(.domestic), Feed.trending(.world)]
+        let items = await withTaskGroup(of: [NewsItem].self) { group in
+            for feed in feeds {
+                group.addTask { (try? await data(feed.url)).map { RSSParser.parse($0, feed: feed) } ?? [] }
             }
-            var items: [NewsItem] = []
-            var trending: [Region: [String]] = [:]
-            for await (feed, isTrend, found) in group {
-                if isTrend { trending[feed.region] = found.map(\.title) } else { items += found }
-            }
-            let outlets = Set(items.map(\.outlet))
-            let missing = Set(Feed.all.map(\.outlet)).subtracting(outlets).sorted()
-            return (NewsRanker.pick(items, trending: trending, now: now), missing)
+            return await group.reduce(into: [NewsItem]()) { $0 += $1 }
         }
+        let direct = Set(items.filter { $0.trendRank == nil }.map(\.outlet))
+        var missing = Set(Feed.all.map(\.outlet)).subtracting(direct).sorted()
+        if !items.contains(where: { $0.trendRank != nil }) { missing.append(Feed.trendingOutlet) }
+        return (NewsRanker.pick(items, now: now), missing)
     }
 }
 

@@ -36,16 +36,41 @@ final class CoreTests: XCTestCase {
             item("某市議員參加地方活動", "某市議員今天上午參加地方活動，與民眾互動交流並合影。", hoursAgo: 0.1),
             item("寒流來襲 18縣市低溫特報", "氣象署今天對18縣市發布低溫特報，寒流將影響至週日。", hoursAgo: 5),
             item("寒流南下 18縣市發布低溫特報", "寒流南下，氣象署發布低溫特報，提醒民眾注意保暖...…", outlet: "自由時報", hoursAgo: 4),
-        ], trending: [:], now: now)
+        ], now: now)
         XCTAssertEqual(picked.count, 2)
         XCTAssertEqual(picked[0].outlets, ["中央社", "自由時報"])
+    }
+
+    func testParsesTrendingAndUsesFullArticleFromOtherOutlet() {
+        let xml = """
+            <rss version="2.0"><channel><item><title>首波寒流南下 18縣市低溫特報 - udn</title>
+            <link>https://news.google.com/a</link><pubDate>\(rfc(now.addingTimeInterval(-7200)))</pubDate>
+            <description>&lt;ol&gt;&lt;li&gt;&lt;a href="x"&gt;寒流&lt;/a&gt;&lt;font color="#6f6f6f"&gt;TVBS&lt;/font&gt;&lt;/li&gt;&lt;/ol&gt;</description>
+            </item></channel></rss>
+            """
+        let trend = RSSParser.parse(Data(xml.utf8), feed: .trending(.domestic))
+        XCTAssertEqual(trend.first?.title, "首波寒流南下 18縣市低溫特報")
+        XCTAssertEqual(trend.first?.alsoReportedBy, ["TVBS"])
+
+        let article = item("寒流來襲 氣象署發布低溫特報", "首波寒流南下，氣象署對18縣市發布低溫特報，影響至週日。")
+        let picked = NewsRanker.pick(trend + [article], now: now)
+        XCTAssertEqual(picked.count, 1)
+        XCTAssertEqual(picked.first?.item.outlet, "中央社")
+        XCTAssertEqual(picked.first?.outlets, ["中央社", "TVBS", "udn"])
+    }
+
+    private func rfc(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
+        return formatter.string(from: date)
     }
 
     func testDropsOldAndPromotionalItems() {
         let picked = NewsRanker.pick([
             item("昨天以前的舊聞", "這是一則超過二十四小時以前發布的新聞內容，不應該出現。", hoursAgo: 30),
             item("影音節目", "【更多內容 請見影片】 訂閱【自由追新聞】 全新的視界！新聞話題不漏接"),
-        ], trending: [:], now: now)
+        ], now: now)
         XCTAssertTrue(picked.isEmpty)
     }
 
@@ -81,7 +106,7 @@ final class CoreTests: XCTestCase {
         let (picked, missing) = await NewsClient.topStories()
         print("LIVE missing:", missing)
         for news in picked {
-            print("LIVE [\(news.item.region.rawValue)] \(news.outlets) \(news.item.title) | \(news.item.body.prefix(70))")
+            print("LIVE [\(news.item.region.rawValue)] \(news.outlets.count)家 \(news.outlets.prefix(4)) \(news.item.title) | \(news.item.body.prefix(70))")
         }
     }
 }

@@ -8,6 +8,8 @@ enum LocalModel {
     /// 新聞是外部資料：每則用全新的對話、不給任何工具；
     /// 摘要出現原文沒有的數字就不採用。
     static func summarize(_ item: NewsItem) async -> String {
+        // 只有標題可用時，照標題唸，不讓模型自行補內容。
+        if item.body.isEmpty { return item.title }
         let original = TextTools.leadingSentences(item.body)
         if !item.isTruncated && item.body.count <= 90 { return item.body }
         guard isAvailable else { return original }

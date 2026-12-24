@@ -70,12 +70,17 @@ struct TodayView: View {
 private struct StoryRow: View {
     let story: Story
 
+    private var outletText: String {
+        let shown = story.outlets.prefix(2).joined(separator: "、")
+        return story.outlets.count > 2 ? "\(shown)等 \(story.outlets.count) 家" : shown
+    }
+
     var body: some View {
         Link(destination: story.link) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(story.title).font(.headline)
-                Text(story.summary).font(.subheadline)
-                Text("\(story.region.rawValue)・\(story.outlets.joined(separator: "、"))・\(story.date.formatted(TodayView.stamp))")
+                if story.summary != story.title { Text(story.summary).font(.subheadline) }
+                Text("\(story.region.rawValue)・\(outletText)・\(story.date.formatted(TodayView.stamp))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
