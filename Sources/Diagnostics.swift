@@ -41,17 +41,8 @@ enum Diagnostics {
         let title = "離線中文語音辨識"
         if SpeechTranscriber.isAvailable,
            let locale = await SpeechTranscriber.supportedLocale(equivalentTo: taiwan) {
-            return CheckResult(title: title, passed: true, detail: "新版引擎可用（\(locale.identifier)）")
-        }
-        if SFSpeechRecognizer(locale: taiwan)?.supportsOnDeviceRecognition == true {
-            return CheckResult(title: title, passed: true, detail: "舊版引擎可用")
+            return CheckResult(title: title, passed: true, detail: "可用（\(locale.identifier)）")
         }
         return CheckResult(title: title, passed: false, detail: "目前不支援台灣中文離線辨識")
-    }
-
-    static func askModel(name: String) async throws -> String {
-        let session = LanguageModelSession(
-            instructions: "你是名叫\(name)的私人管家。一律用台灣繁體中文回答，簡潔，不超過兩句。")
-        return try await session.respond(to: "跟主人打招呼，並說一句鼓勵他起床的話。").content
     }
 }

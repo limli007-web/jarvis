@@ -1,0 +1,59 @@
+import AlarmKit
+import AppIntents
+import Foundation
+
+/// 鬧鐘畫面上的「聽晨報」：停掉鬧鐘、打開 app、開始播報。
+struct ListenBriefingIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "聽晨報（鬧鐘）"
+    static let openAppWhenRun = true
+    static let isDiscoverable = false
+
+    @Parameter(title: "鬧鐘編號")
+    var alarmID: String
+
+    init() { alarmID = "" }
+
+    init(alarmID: String) { self.alarmID = alarmID }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        if let id = UUID(uuidString: alarmID) {
+            try? AlarmManager.shared.stop(id: id)
+        }
+        Router.shared.request(.wakeUp)
+        return .result()
+    }
+}
+
+struct TalkIntent: AppIntent {
+    static let title: LocalizedStringResource = "跟管家說話"
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        Router.shared.request(.talk)
+        return .result()
+    }
+}
+
+struct PlayBriefingIntent: AppIntent {
+    static let title: LocalizedStringResource = "播報晨報"
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        Router.shared.request(.briefing)
+        return .result()
+    }
+}
+
+struct ButlerShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: TalkIntent(),
+                    phrases: ["跟\(.applicationName)說話", "呼叫\(.applicationName)"],
+                    shortTitle: "跟管家說話", systemImageName: "mic.fill")
+        AppShortcut(intent: PlayBriefingIntent(),
+                    phrases: ["用\(.applicationName)播報晨報", "\(.applicationName)晨報"],
+                    shortTitle: "播報晨報", systemImageName: "newspaper.fill")
+    }
+}

@@ -1,14 +1,13 @@
+import SwiftData
 import SwiftUI
 
-struct ContentView: View {
-    @Environment(\.scenePhase) private var scenePhase
+struct SettingsView: View {
+    @Environment(AlarmService.self) private var alarms
     @AppStorage("butlerName") private var name = "賈維斯"
+    @AppStorage("city") private var cityName = "台北"
     @AppStorage("wakeMinutes") private var wakeMinutes = 7 * 60
-
-    @State private var alarms = AlarmService()
-    @State private var butler = Butler.shared
+    @Query private var memories: [MemoryItem]
     @State private var checks: [CheckResult] = []
-    @State private var reply = ""
     @State private var message = ""
     @State private var busy = false
 
@@ -18,9 +17,9 @@ struct ContentView: View {
                 Section("起床鬧鐘") {
                     DatePicker("每天", selection: wakeTime, displayedComponents: .hourAndMinute)
                     Button(alarms.dailyIsRegistered ? "更新鬧鐘" : "開啟鬧鐘") {
-                        perform("每天 \(timeText) 會叫你") {
-                            try await alarms.setDaily(
-                                hour: wakeMinutes / 60, minute: wakeMinutes % 60, name: butlerName)
+                        perform("每天 \(ClockText.format(wakeMinutes)) 會叫你") {
+                            try await alarms.setDaily(hour: wakeMinutes / 60, minute: wakeMinutes % 60,
+                                                      name: ButlerName.clean(name))
                         }
                     }
                     if alarms.dailyIsRegistered {
@@ -31,13 +30,25 @@ struct ContentView: View {
                     }
                     Button("測試：1 分鐘後響") {
                         perform("請鎖定螢幕，等 1 分鐘") {
-                            try await alarms.testInOneMinute(name: butlerName)
+                            try await alarms.testInOneMinute(name: ButlerName.clean(name))
                         }
                     }
                     if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
                 }
 
-                Section("手機能力檢查") {
+                Section("管家") {
+                    LabeledContent("名字") {
+                        TextField("名字", text: $name).multilineTextAlignment(.trailing)
+                    }
+                    Picker("天氣地點", selection: $cityName) {
+                        ForEach(City.all) { Text($0.name).tag($0.name) }
+                    }
+                    NavigationLink { MemoryView() } label: {
+                        LabeledContent("記憶", value: "\(memories.count) 件")
+                    }
+                }
+
+                Section {
                     ForEach(checks) { check in
                         Label {
                             VStack(alignment: .leading) {
@@ -49,41 +60,16 @@ struct ContentView: View {
                                 .foregroundStyle(check.passed ? .green : .red)
                         }
                     }
-                    Button("讓本地 AI 說一句話") {
-                        perform("") {
-                            reply = try await Diagnostics.askModel(name: butlerName)
-                            butler.speak(reply)
-                        }
-                    }
-                    if !reply.isEmpty { Text(reply) }
-                }
-
-                Section("管家") {
-                    TextField("名字", text: $name)
-                    Button("試聽聲音") { butler.speak(Butler.greeting(name: butlerName)) }
+                } header: {
+                    Text("手機能力")
+                } footer: {
+                    Text("對話與記憶只在這支手機處理。連網只用來抓天氣和新聞。")
                 }
             }
             .disabled(busy)
-            .navigationTitle(butlerName)
+            .navigationTitle("設定")
+            .task { checks = await Diagnostics.run() }
         }
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            guard phase == .active else { return }
-            alarms.refresh()
-            butler.greetIfRequested(name: butlerName)
-            Task { checks = await Diagnostics.run() }
-        }
-        .onChange(of: butler.greetingRequestedAt) {
-            if scenePhase == .active { butler.greetIfRequested(name: butlerName) }
-        }
-    }
-
-    private var butlerName: String {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        return trimmed.isEmpty ? "賈維斯" : trimmed
-    }
-
-    private var timeText: String {
-        String(format: "%02d:%02d", wakeMinutes / 60, wakeMinutes % 60)
     }
 
     private var wakeTime: Binding<Date> {
@@ -93,6 +79,7 @@ struct ContentView: View {
         } set: { date in
             let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
             wakeMinutes = (parts.hour ?? 7) * 60 + (parts.minute ?? 0)
+            if alarms.dailyIsRegistered { message = "時間已改，請按「更新鬧鐘」才會生效" }
         }
     }
 
@@ -107,5 +94,36 @@ struct ContentView: View {
             }
             busy = false
         }
+    }
+}
+
+struct MemoryView: View {
+    @Environment(\.modelContext) private var store
+    @Query(sort: \MemoryItem.createdAt, order: .reverse) private var memories: [MemoryItem]
+
+    var body: some View {
+        List {
+            ForEach(memories) { MemoryRow(memory: $0) }
+                .onDelete { offsets in
+                    offsets.map { memories[$0] }.forEach(store.delete)
+                    try? store.save()
+                }
+        }
+        .overlay {
+            if memories.isEmpty {
+                ContentUnavailableView("還沒有記憶", systemImage: "brain",
+                                       description: Text("在對話中說「記住，……」，管家就會存在這裡。"))
+            }
+        }
+        .navigationTitle("記憶")
+        .toolbar { if !memories.isEmpty { EditButton() } }
+    }
+}
+
+private struct MemoryRow: View {
+    @Bindable var memory: MemoryItem
+
+    var body: some View {
+        TextField("內容", text: $memory.text, axis: .vertical)
     }
 }

@@ -1,7 +1,7 @@
 name: Build app
 on:
   push:
-    branches: [main]
+    branches: [main, briefing-chat-memory]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,6 +17,13 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
+      - name: Test
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print(next(d['udid'] for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if 'iPhone' in d['name']))")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcodebuild test -project Jarvis.xcodeproj -scheme Jarvis \
+            -destination "id=$UDID" -derivedDataPath build | tee test.log
       - name: Build unsigned app
         run: |
           set -o pipefail
@@ -26,7 +33,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | tee build.log
       - name: Show errors
         if: failure()
-        run: grep -E "error:" build.log | sort -u || true
+        run: grep -E "error:" build.log test.log | sort -u || true
       - name: Package ipa
         run: |
           mkdir Payload
