@@ -59,6 +59,47 @@ struct BatteryReminderIntent: AudioPlaybackIntent {
     }
 }
 
+/// 給「捷徑」的定時自動化使用，準時更新降雨通知。
+struct UpdateWeatherAlertsIntent: AppIntent {
+    static let title: LocalizedStringResource = "更新天氣提醒"
+    static let description = IntentDescription("抓取最新預報，重新安排下雨和下雪的通知。")
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        await WeatherAlertService.refresh(inBackground: true)
+        return .result()
+    }
+}
+
+/// 其他 app 的內容經由捷徑交給管家。
+struct HandOverIntent: AppIntent {
+    static let title: LocalizedStringResource = "交給賈維斯"
+    static let description = IntentDescription("把訊息、郵件或任何文字放進賈維斯的收件匣，可用來擬回覆。")
+
+    @Parameter(title: "內容")
+    var text: String
+
+    @Parameter(title: "來源", default: "其他 app")
+    var source: String
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        Inbox.shared.add(source: source, text: text)
+        return .result()
+    }
+}
+
+struct NearbyIncidentIntent: AppIntent {
+    static let title: LocalizedStringResource = "附近發生什麼事"
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        Router.shared.incident = IncidentRequest(text: "附近發生什麼事")
+        return .result()
+    }
+}
+
 struct ButlerShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: TalkIntent(),
@@ -70,5 +111,11 @@ struct ButlerShortcuts: AppShortcutsProvider {
         AppShortcut(intent: BatteryReminderIntent(),
                     phrases: ["\(.applicationName)電量提醒"],
                     shortTitle: "電量提醒", systemImageName: "battery.25percent")
+        AppShortcut(intent: NearbyIncidentIntent(),
+                    phrases: ["問\(.applicationName)附近發生什麼事"],
+                    shortTitle: "附近發生什麼事", systemImageName: "exclamationmark.triangle.fill")
+        AppShortcut(intent: UpdateWeatherAlertsIntent(),
+                    phrases: ["用\(.applicationName)更新天氣提醒"],
+                    shortTitle: "更新天氣提醒", systemImageName: "cloud.rain.fill")
     }
 }

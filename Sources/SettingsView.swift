@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Query private var memories: [MemoryItem]
     @AppStorage(VoiceChoice.key) private var voice = VoiceChoice.fallback
     @AppStorage(VoiceChoice.speedKey) private var speed = VoiceSpeed.normal
+    @AppStorage(WeatherAlertService.enabledKey) private var weatherAlerts = true
     @State private var checks: [CheckResult] = []
     @State private var message = ""
     @State private var busy = false
@@ -52,6 +53,8 @@ struct SettingsView: View {
                     NavigationLink { MemoryView() } label: {
                         LabeledContent("記憶", value: "\(memories.count) 件")
                     }
+                    NavigationLink("使用習慣") { HabitView() }
+                    NavigationLink("授權與連接") { PermissionView() }
                 }
 
                 Section {
@@ -66,6 +69,17 @@ struct SettingsView: View {
                     Text("聲音")
                 } footer: {
                     Text(NaturalVoice.isInstalled ? "一號到六號是裝在 app 裡的 AI 語音，不用連網。換聲音時會自動試聽。" : "這個版本沒有裝入 AI 語音，會使用系統聲音。")
+                }
+
+                Section {
+                    Toggle("下雨、下雪前提醒", isOn: $weatherAlerts)
+                    if let updated = WeatherAlertService.lastUpdate {
+                        LabeledContent("上次更新", value: updated.formatted(TodayView.stamp))
+                    }
+                } header: {
+                    Text("天氣提醒")
+                } footer: {
+                    Text("下雨前約 1 小時、下雪前 1 天通知。想要更準時，請在「捷徑」新增每天幾個固定時間的自動化，動作選「更新天氣提醒」。")
                 }
 
                 Section {
@@ -91,12 +105,13 @@ struct SettingsView: View {
                 } header: {
                     Text("手機能力")
                 } footer: {
-                    Text("對話與記憶只在這支手機處理。連網只用來抓天氣、新聞和查詢所在縣市，位置只精確到約 1 公里。")
+                    Text("對話與記憶只在這支手機處理。連網只用來抓天氣、新聞、公開事故資料和查詢所在縣市，位置只精確到約 1 公里。")
                 }
             }
             .disabled(busy)
             .navigationTitle("設定")
             .task { checks = await Diagnostics.run() }
+            .onChange(of: weatherAlerts) { Task { await WeatherAlertService.refresh(inBackground: false) } }
             .onChange(of: voice) { sample() }
             .onChange(of: speed) { sample() }
         }

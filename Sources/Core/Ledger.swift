@@ -95,13 +95,17 @@ struct SpokenExpense: Equatable {
     var amount: Int
     var pay: Pay
     var daysAgo: Int
+    /// 主人有沒有明講付款方式；沒講才套用習慣。
+    var saidPay = false
 
     static func parse(_ raw: String) -> SpokenExpense? {
         var text = raw.replacingOccurrences(of: "(?<=[0-9]),(?=[0-9]{3})", with: "", options: .regularExpression)
         var pay = Pay.cash
+        var saidPay = false
         for (word, kind) in [("信用卡", Pay.card), ("刷卡", .card), ("轉帳", .bank), ("帳戶扣款", .bank),
                              ("付現金", .cash), ("付現", .cash), ("現金", .cash)] where text.contains(word) {
             pay = kind
+            saidPay = true
             text = text.replacingOccurrences(of: word, with: "")
         }
         var daysAgo = 0
@@ -120,7 +124,7 @@ struct SpokenExpense: Equatable {
         }
         let item = text.trimmingCharacters(in: CharacterSet(charactersIn: "，,。.、：: ").union(.whitespacesAndNewlines))
         return SpokenExpense(item: item.isEmpty ? "口述支出" : String(item.prefix(40)), amount: amount,
-                             pay: pay, daysAgo: daysAgo)
+                             pay: pay, daysAgo: daysAgo, saidPay: saidPay)
     }
 }
 

@@ -11,6 +11,7 @@ final class Router {
 
     static let shared = Router()
     var tab = AppTab.today
+    var incident: IncidentRequest?
     private(set) var pending: Action?
     @ObservationIgnored private var requestedAt = Date.distantPast
 

@@ -1,7 +1,9 @@
+import SwiftData
 import SwiftUI
 
 struct TodayView: View {
     @Environment(AlarmService.self) private var alarms
+    @Environment(\.modelContext) private var store
     @AppStorage("wakeMinutes") private var wakeMinutes = 7 * 60
     @State private var service = BriefingService.shared
     @State private var butler = Butler.shared
@@ -40,6 +42,15 @@ struct TodayView: View {
                     }
                 }
 
+                Section {
+                    Button("附近發生什麼事？", systemImage: "exclamationmark.triangle.fill") {
+                        Router.shared.incident = IncidentRequest(text: "")
+                    }
+                    if let action = HabitStore.shared.active.suggestion(now: Date()), let name = Habits.actionNames[action] {
+                        Button("你平常這時候會\(name)", systemImage: "sparkles") { run(action) }
+                    }
+                }
+
                 if !service.notice.isEmpty {
                     Label(service.notice, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.secondary)
                 }
@@ -63,11 +74,19 @@ struct TodayView: View {
         }
     }
 
+    private func run(_ action: String) {
+        if action == "briefing" { service.start(); return }
+        let question = ["spending": "這個月花了多少", "weather": "今天天氣", "schedule": "今天的行程"][action] ?? ""
+        Router.shared.tab = .chat
+        Task { await Conversation.shared.send(question, name: "賈維斯", store: store) }
+    }
+
     static let stamp = Date.FormatStyle(locale: Locale(identifier: "zh_TW")).month().day().hour().minute()
 }
 
 private struct StoryRow: View {
     let story: Story
+    @Environment(\.openURL) private var openURL
 
     private var outletText: String {
         let shown = story.outlets.prefix(2).joined(separator: "、")
@@ -75,7 +94,10 @@ private struct StoryRow: View {
     }
 
     var body: some View {
-        Link(destination: story.link) {
+        Button {
+            if let topic = Topic.classify(story.title) { HabitStore.shared.learn { $0.opened(topic) } }
+            openURL(story.link)
+        } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(story.title).font(.headline)
                 if story.summary != story.title { Text(story.summary).font(.subheadline) }

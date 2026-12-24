@@ -11,6 +11,12 @@ enum WeatherPlace {
         (UserDefaults.standard.string(forKey: key) ?? current) == current
     }
 
+    static var isUndecided: Bool { CLLocationManager().authorizationStatus == .notDetermined }
+
+    static var lastKnown: City {
+        usesLocation ? last ?? City.all[0] : City.named(UserDefaults.standard.string(forKey: key) ?? "")
+    }
+
     static var isDenied: Bool {
         [.denied, .restricted].contains(CLLocationManager().authorizationStatus)
     }

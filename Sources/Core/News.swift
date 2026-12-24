@@ -138,7 +138,7 @@ final class RSSParser: NSObject, XMLParserDelegate {
     }
 }
 
-/// 規則固定，同樣的輸入一定得到同樣的排序：熱門名次、報導媒體數、新舊。
+/// 規則固定，同樣的輸入一定得到同樣的排序：熱門名次、報導媒體數、新舊，加上主人常看的主題。
 enum NewsRanker {
     static let threshold = 0.45
 
@@ -148,9 +148,10 @@ enum NewsRanker {
         let full: Set<String>
     }
 
-    static func pick(_ items: [NewsItem], now: Date, domestic: Int = 3, world: Int = 2) -> [RankedNews] {
+    static func pick(_ items: [NewsItem], now: Date, boost: [Topic: Double] = [:],
+                     domestic: Int = 3, world: Int = 2) -> [RankedNews] {
         let clusters = clusters(items.filter { usable($0, now: now) })
-        let scored = clusters.map { (cluster: $0, score: score($0, now: now)) }
+        let scored = clusters.map { (cluster: $0, score: score($0, now: now) + interest($0, boost)) }
             .sorted { $0.score > $1.score }
 
         func top(_ region: Region, _ count: Int) -> [RankedNews] {
@@ -204,6 +205,12 @@ enum NewsRanker {
         let trend = cluster.compactMap(\.trendRank).min().map { max(0, 8 - Double($0) * 0.3) } ?? 0
         let newest = cluster.map(\.date).max() ?? now
         return coverage + trend + max(0, 1 - now.timeIntervalSince(newest) / 86400)
+    }
+
+    /// 依主人常看的主題小幅加分。
+    private static func interest(_ cluster: [NewsItem], _ boost: [Topic: Double]) -> Double {
+        guard !boost.isEmpty, let topic = Topic.classify(cluster.map(\.title).joined()) else { return 0 }
+        return boost[topic] ?? 0
     }
 
     /// 優先用內文完整的那篇；都沒有內文時只剩標題。
