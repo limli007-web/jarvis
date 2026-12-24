@@ -80,7 +80,7 @@ final class AlarmService {
         let attributes = AlarmAttributes(
             presentation: AlarmPresentation(alert: alert),
             metadata: ButlerAlarmMetadata(),
-            tintColor: Color.orange
+            tintColor: Color("Signal")
         )
         let configuration = AlarmManager.AlarmConfiguration(
             schedule: schedule,

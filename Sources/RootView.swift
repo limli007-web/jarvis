@@ -5,15 +5,33 @@ struct RootView: View {
     @State private var router = Router.shared
     @State private var alarms = AlarmService()
     @State private var startListening = false
+    @State private var showsEntry = true
+    @AppStorage("butlerName") private var name = "賈維斯"
 
     var body: some View {
+        ZStack {
+            tabs
+                .accessibilityHidden(showsEntry)
+            if showsEntry {
+                EntryView(name: ButlerName.clean(name), onFinish: enter)
+                    .transition(.opacity)
+            }
+        }
+        .statusBarHidden(showsEntry)
+    }
+
+    private func enter() {
+        withAnimation(.easeOut(duration: 0.4)) { showsEntry = false }
+    }
+
+    private var tabs: some View {
         TabView(selection: $router.tab) {
             Tab("今日", systemImage: "sun.horizon.fill", value: AppTab.today) { TodayView() }
             Tab("對話", systemImage: "mic.fill", value: AppTab.chat) { ChatView(startListening: $startListening) }
             Tab("記帳", systemImage: "dollarsign.circle.fill", value: AppTab.ledger) { LedgerView() }
             Tab("設定", systemImage: "gearshape.fill", value: AppTab.settings) { SettingsView() }
         }
-        .tint(.orange)
+        .tint(.accentColor)
         .environment(alarms)
         .onChange(of: scenePhase, initial: true) { _, phase in
             guard phase == .active else { return }
@@ -35,7 +53,10 @@ struct RootView: View {
     }
 
     private func runPending() {
-        switch router.takePending() {
+        guard let action = router.takePending() else { return }
+        // 從鬧鐘、Siri 或動作按鈕進來時要立刻做事，不播開場。
+        showsEntry = false
+        switch action {
         case .wakeUp:
             router.tab = .today
             BriefingService.shared.start(opening: Butler.greeting())
@@ -46,8 +67,6 @@ struct RootView: View {
             BriefingService.shared.stop()
             router.tab = .chat
             startListening = true
-        case nil:
-            break
         }
     }
 }
