@@ -11,7 +11,7 @@ jobs:
           set -o pipefail
           brew install xcodegen >/dev/null; mkdir VoiceModel; xcodegen generate
           U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print(next(d['udid'] for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if 'Pro Max' in d['name']))")
-          xcodebuild build -project Jarvis.xcodeproj -scheme Jarvis -destination "id=$U" -derivedDataPath build -quiet 2>&1 | grep -E "error:" && exit 1 || true
+          xcodebuild build -project Jarvis.xcodeproj -scheme Jarvis -destination "id=$U" -derivedDataPath build > b.log 2>&1 || { grep -E "\\.swift.*error:|error:" b.log; exit 1; }
           xcrun simctl boot $U || true; xcrun simctl bootstatus $U
           xcrun simctl install $U build/Build/Products/Debug-iphonesimulator/Jarvis.app
           xcrun simctl privacy $U grant location app.jarvis.butler
