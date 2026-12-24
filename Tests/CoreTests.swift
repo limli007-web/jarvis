@@ -113,11 +113,12 @@ final class CoreTests: XCTestCase {
     }
 
     @MainActor
-    func testWakeUpStartsWithMaster() {
+    func testWakeUpStartsWithMaster() async {
         let greeting = Butler.greeting()
         XCTAssertTrue(greeting.hasPrefix("主人，"))
         XCTAssertFalse(greeting.contains("賈維斯"))
-        print("LIVE voices:", VoiceStyle.voices().map(VoiceStyle.label), greeting)
+        let voices = await VoiceStyle.loadVoices()
+        print("LIVE voices:", voices.map(VoiceStyle.label), greeting)
     }
 
     /// 真實網路：只印出結果供檢查，來源暫時斷線不算失敗。

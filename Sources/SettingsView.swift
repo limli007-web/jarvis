@@ -1,14 +1,17 @@
+import AVFoundation
 import SwiftData
 import SwiftUI
 
 struct SettingsView: View {
     @Environment(AlarmService.self) private var alarms
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("butlerName") private var name = "賈維斯"
     @AppStorage("city") private var cityName = "台北"
     @AppStorage("wakeMinutes") private var wakeMinutes = 7 * 60
     @Query private var memories: [MemoryItem]
     @AppStorage(VoiceStyle.styleKey) private var style = VoiceStyle.sweet
     @AppStorage(VoiceStyle.voiceKey) private var voiceID = ""
+    @State private var voices: [AVSpeechSynthesisVoice] = []
     @State private var checks: [CheckResult] = []
     @State private var message = ""
     @State private var busy = false
@@ -55,7 +58,7 @@ struct SettingsView: View {
                     }
                     Picker("聲音", selection: $voiceID) {
                         Text("自動（音質最好的）").tag("")
-                        ForEach(VoiceStyle.voices(), id: \.identifier) { Text(VoiceStyle.label($0)).tag($0.identifier) }
+                        ForEach(voices, id: \.identifier) { Text(VoiceStyle.label($0)).tag($0.identifier) }
                     }
                     Button("試聽") {
                         Butler.shared.say("主人，\(Butler.hello())。今天也要好好照顧自己喔。")
@@ -95,6 +98,7 @@ struct SettingsView: View {
             .disabled(busy)
             .navigationTitle("設定")
             .task { checks = await Diagnostics.run() }
+            .task(id: scenePhase) { if scenePhase == .active { voices = await VoiceStyle.loadVoices() } }
         }
     }
 

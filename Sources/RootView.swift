@@ -21,6 +21,7 @@ struct RootView: View {
             runPending()
             BatteryMonitor.shared.start()
             Task { await alarms.updateOldAlarmText() }
+            Task { _ = await VoiceStyle.loadVoices() }
         }
         .onChange(of: router.pending) { if scenePhase == .active { runPending() } }
         #if DEBUG
