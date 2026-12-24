@@ -180,6 +180,13 @@ enum County {
 
     static func normalize(_ text: String) -> String { text.replacingOccurrences(of: "臺", with: "台") }
 
+    /// 標題點名了別的縣市、又沒提到這裡，就是別處的事。
+    static func isElsewhere(_ text: String, from county: String) -> Bool {
+        let text = normalize(text)
+        guard !text.contains(county.prefix(2)) else { return false }
+        return names.contains { text.contains($0.prefix(2)) }
+    }
+
     /// 先找全名，再找簡稱；「新竹」「嘉義」有市也有縣，簡稱時取市。
     static func find(in text: String) -> String? {
         let text = normalize(text)

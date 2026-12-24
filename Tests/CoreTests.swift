@@ -272,6 +272,9 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(query.kind, .fire)
         XCTAssertTrue(query.isRelevant("西屯工廠火警竄濃煙"))
         XCTAssertFalse(query.isRelevant("台中市長明天宣誓就職"))
+        XCTAssertTrue(County.isElsewhere("快訊／臺南柳營工廠突竄火煙", from: "台中市"))
+        XCTAssertFalse(County.isElsewhere("台中西屯工廠火警", from: "台中市"))
+        XCTAssertFalse(County.isElsewhere("工廠火警 現場竄濃煙", from: "台中市"))
         XCTAssertEqual(LedgerText.clock(LedgerText.date("2026-12-25")!.addingTimeInterval(17 * 3600 + 300)), "17:05")
         XCTAssertEqual(Command.parse("桃園中正路冒出滾滾濃煙"), .incident("桃園中正路冒出滾滾濃煙"))
     }
