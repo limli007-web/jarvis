@@ -14,7 +14,7 @@ actor NaturalVoice {
 
     private static var folder: URL? {
         guard let folder = Bundle.main.url(forResource: "VoiceModel", withExtension: nil),
-              ["model.int8.onnx", "voices.bin", "tokens.txt", "lexicon-zh.txt", "lexicon-us-en.txt"].allSatisfy({
+              ["model.onnx", "voices.bin", "tokens.txt", "lexicon-zh.txt", "lexicon-us-en.txt"].allSatisfy({
                   FileManager.default.fileExists(atPath: folder.appending(path: $0).path)
               }) else { return nil }
         return folder
@@ -39,7 +39,7 @@ actor NaturalVoice {
 
         let created: SherpaOnnxOfflineTtsWrapper = autoreleasepool {
             let kokoro = sherpaOnnxOfflineTtsKokoroModelConfig(
-                model: path("model.int8.onnx"), voices: path("voices.bin"), tokens: path("tokens.txt"),
+                model: path("model.onnx"), voices: path("voices.bin"), tokens: path("tokens.txt"),
                 lexicon: path("lexicon-us-en.txt") + "," + path("lexicon-zh.txt"))
             var config = sherpaOnnxOfflineTtsConfig(
                 model: sherpaOnnxOfflineTtsModelConfig(kokoro: kokoro, numThreads: 4),

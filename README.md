@@ -7,11 +7,20 @@
 
 ## 更新到新版
 
-1. 開啟 **Actions**，點最新一次綠色勾勾的 **Build app**，在最下方下載 `Jarvis`，解壓縮得到 `Jarvis.ipa`。
+1. 開啟 **Releases**，下載最新版的 `Jarvis.ipa`。
 2. iPhone 接上 Mac，把 `Jarvis.ipa` 拖進 Sideloadly，用**同一個 Apple ID** 安裝。
 3. 不要先刪除舊的 app，否則鬧鐘設定和記憶會消失。
 
 免費 Apple ID 安裝的 app 約 7 天後失效，重做第 2 步即可。
+
+## 和「載具自動記帳」互通
+
+- **記帳 → 賈維斯**：在記帳按「複製給賈維斯」，到賈維斯的「記帳」頁按「貼上」。
+- **賈維斯 → 記帳**：說「記帳，午餐 120 元」，再到「記帳」頁按「複製並開啟記帳」，貼到記帳的「貼上賈維斯的記帳」。
+
+## 聲音
+
+離線語音使用 Kokoro 82M v1.1 zh（Apache-2.0）與 sherpa-onnx（Apache-2.0），編譯時由 `scripts/fetch-voice.sh` 下載。
 
 ## 電量提醒（app 關閉時也會說）
 

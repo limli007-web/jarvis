@@ -1,10 +1,10 @@
 name: Build app
 on:
   push:
-    branches: [main, natural-voice-ledger]
+    branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -26,21 +26,6 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcodebuild test -project Jarvis.xcodeproj -scheme Jarvis \
             -destination "id=$UDID" -derivedDataPath build | tee test.log
-      - name: Screenshots (temporary)
-        if: github.ref != 'refs/heads/main'
-        run: |
-          xcrun simctl boot $UDID || true; xcrun simctl bootstatus $UDID
-          xcrun simctl install $UDID build/Build/Products/Debug-iphonesimulator/Jarvis.app
-          xcrun simctl privacy $UDID grant location app.jarvis.butler; xcrun simctl location $UDID set 24.9936,121.3010
-          for t in today chat ledger settings; do
-            xcrun simctl terminate $UDID app.jarvis.butler 2>/dev/null || true
-            A=""; [ $t = today ] && A="-autoBriefing YES"
-            xcrun simctl launch $UDID app.jarvis.butler -startTab $t $A
-            [ $t = today ] && sleep 45 || sleep 12
-            xcrun simctl io $UDID screenshot $t.png
-            sips -Z 1000 -s format jpeg -s formatOptions 45 $t.png --out $t.jpg >/dev/null
-            base64 -i $t.jpg | fold -w 1000 | sed "s/^/SHOT $t /"
-          done
       - name: Build unsigned app
         run: |
           set -o pipefail
@@ -52,17 +37,13 @@ jobs:
       - name: Show errors
         if: failure()
         run: grep -hE "error:" build.log test.log | sort -u || true
-      - name: Package ipa
-        if: github.ref == 'refs/heads/main'
+      - name: Release ipa
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Jarvis.app Payload/
           zip -qry Jarvis.ipa Payload
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main'
-        with:
-          name: Jarvis
-          path: Jarvis.ipa
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
+          version=v$(awk -F'"' '/MARKETING_VERSION/{print $2}' project.yml)
+          gh release delete "$version" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$version" Jarvis.ipa --target "$GITHUB_SHA" --title "賈維斯 $version" --notes "下載 Jarvis.ipa，拖進 Sideloadly 安裝。"
