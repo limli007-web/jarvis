@@ -47,6 +47,18 @@ struct PlayBriefingIntent: AppIntent {
     }
 }
 
+/// 給「捷徑 → 自動化 → 電池電量」使用；不打開 app，直接在背景開口。
+struct BatteryReminderIntent: AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "電量提醒"
+    static let description = IntentDescription("請管家用語音提醒你充電。")
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        await BatteryMonitor.shared.remindNow()
+        return .result()
+    }
+}
+
 struct ButlerShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: TalkIntent(),
@@ -55,5 +67,8 @@ struct ButlerShortcuts: AppShortcutsProvider {
         AppShortcut(intent: PlayBriefingIntent(),
                     phrases: ["用\(.applicationName)播報晨報", "\(.applicationName)晨報"],
                     shortTitle: "播報晨報", systemImageName: "newspaper.fill")
+        AppShortcut(intent: BatteryReminderIntent(),
+                    phrases: ["\(.applicationName)電量提醒"],
+                    shortTitle: "電量提醒", systemImageName: "battery.25percent")
     }
 }

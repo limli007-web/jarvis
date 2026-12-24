@@ -64,10 +64,14 @@ final class SpeechListener {
     func listen() async throws -> String {
         guard phase == .idle else { return "" }
         phase = .preparing
+        Butler.shared.isListening = true
         transcript = ""
         settled = ""
         stopRequested = false
-        defer { phase = .idle }
+        defer {
+            phase = .idle
+            Butler.shared.isListening = false
+        }
 
         guard await AVAudioApplication.requestRecordPermission() else { throw ListenError.microphoneDenied }
         guard let engine = await SpeechEngine.taiwanese() else { throw ListenError.languageUnsupported }

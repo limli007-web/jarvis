@@ -102,6 +102,24 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(TextTools.leadingSentences("第一句。第二句。第三句被截...…"), "第一句。第二句。")
     }
 
+    func testBatteryRemindsOncePerDrop() {
+        var rule = BatteryRule()
+        XCTAssertFalse(rule.shouldRemind(percent: 40, isCharging: false))
+        XCTAssertTrue(rule.shouldRemind(percent: 39, isCharging: false))
+        XCTAssertFalse(rule.shouldRemind(percent: 30, isCharging: false))
+        XCTAssertFalse(rule.shouldRemind(percent: 30, isCharging: true))
+        XCTAssertTrue(rule.shouldRemind(percent: 35, isCharging: false))
+        XCTAssertFalse(rule.shouldRemind(percent: nil, isCharging: false))
+    }
+
+    @MainActor
+    func testWakeUpStartsWithMaster() {
+        let greeting = Butler.greeting()
+        XCTAssertTrue(greeting.hasPrefix("主人，"))
+        XCTAssertFalse(greeting.contains("賈維斯"))
+        print("LIVE voices:", VoiceStyle.voices().map(VoiceStyle.label), greeting)
+    }
+
     /// 真實網路：只印出結果供檢查，來源暫時斷線不算失敗。
     func testLivePipeline() async {
         print("LIVE weather:", await NewsClient.weather(.named("台北")) ?? "nil")

@@ -2,7 +2,6 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("butlerName") private var name = "賈維斯"
     @AppStorage("city") private var cityName = "台北"
     @State private var router = Router.shared
     @State private var alarms = AlarmService()
@@ -20,6 +19,8 @@ struct RootView: View {
             guard phase == .active else { return }
             alarms.refresh()
             runPending()
+            BatteryMonitor.shared.start()
+            Task { await alarms.updateOldAlarmText() }
         }
         .onChange(of: router.pending) { if scenePhase == .active { runPending() } }
         #if DEBUG
@@ -36,7 +37,7 @@ struct RootView: View {
         case .wakeUp:
             router.tab = .today
             BriefingService.shared.start(city: .named(cityName),
-                                         opening: Butler.greeting(name: ButlerName.clean(name)))
+                                         opening: Butler.greeting())
         case .briefing:
             router.tab = .today
             BriefingService.shared.start(city: .named(cityName))
