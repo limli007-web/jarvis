@@ -1,6 +1,5 @@
 import Foundation
 import FoundationModels
-import Speech
 
 struct CheckResult: Identifiable {
     let id = UUID()
@@ -11,8 +10,6 @@ struct CheckResult: Identifiable {
 
 /// 檢查這支手機能不能支撐後面的功能。全部在本機執行，不連網。
 enum Diagnostics {
-    static let taiwan = Locale(identifier: "zh-TW")
-
     static func run() async -> [CheckResult] {
         [model(), await speech()]
     }
@@ -39,9 +36,10 @@ enum Diagnostics {
 
     private static func speech() async -> CheckResult {
         let title = "離線中文語音辨識"
-        if SpeechTranscriber.isAvailable,
-           let locale = await SpeechTranscriber.supportedLocale(equivalentTo: taiwan) {
-            return CheckResult(title: title, passed: true, detail: "可用（\(locale.identifier)）")
+        switch await SpeechEngine.taiwanese() {
+        case .conversation: return CheckResult(title: title, passed: true, detail: "可用（對話引擎）")
+        case .dictation: return CheckResult(title: title, passed: true, detail: "可用（聽寫引擎）")
+        case nil: break
         }
         return CheckResult(title: title, passed: false, detail: "目前不支援台灣中文離線辨識")
     }

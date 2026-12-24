@@ -16,11 +16,12 @@ jobs:
           for t in today chat settings; do
             xcrun simctl terminate $U app.jarvis.butler || true
             A=""; [ $t = today ] && A="-autoBriefing YES"
-            xcrun simctl launch $U app.jarvis.butler -startTab $t $A
-            sleep 25
+            (xcrun simctl launch --console-pty $U app.jarvis.butler -startTab $t $A > con_$t.txt 2>&1 &)
+            [ $t = today ] && sleep 90 || sleep 15
             xcrun simctl io $U screenshot $t.png
             sips -Z 1000 -s format jpeg -s formatOptions 45 $t.png --out $t.jpg >/dev/null
             base64 -i $t.jpg | fold -w 1000 | sed "s/^/SHOT $t /"
           done
           xcrun simctl terminate $U app.jarvis.butler || true; xcrun simctl io $U screenshot home.png
           sips -Z 1000 -s format jpeg -s formatOptions 45 home.png --out home.jpg >/dev/null; base64 -i home.jpg | fold -w 1000 | sed "s/^/SHOT home /"
+          grep -h TRACE con_today.txt || tail -20 con_today.txt

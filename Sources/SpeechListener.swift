@@ -13,6 +13,34 @@ enum ListenError: LocalizedError {
     }
 }
 
+/// 兩種離線引擎：對話用的優先；手機不支援時改用聽寫引擎。
+enum SpeechEngine {
+    case conversation(SpeechTranscriber)
+    case dictation(DictationTranscriber)
+
+    var module: any SpeechModule {
+        switch self {
+        case .conversation(let transcriber): transcriber
+        case .dictation(let transcriber): transcriber
+        }
+    }
+
+    static func taiwanese() async -> SpeechEngine? {
+        let taiwan = Locale(identifier: "zh-TW")
+        if SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: taiwan),
+           isTaiwan(locale) {
+            return .conversation(SpeechTranscriber(locale: locale, preset: .progressiveTranscription))
+        }
+        if let locale = await DictationTranscriber.supportedLocale(equivalentTo: taiwan), isTaiwan(locale) {
+            return .dictation(DictationTranscriber(locale: locale, preset: .progressiveShortDictation))
+        }
+        return nil
+    }
+
+    /// 避免系統用香港或中國的語言代替。
+    private static func isTaiwan(_ locale: Locale) -> Bool { locale.region == .taiwan }
+}
+
 /// 離線聽寫：說完停頓約 1.5 秒就自動結束。
 @MainActor
 @Observable
@@ -23,40 +51,48 @@ final class SpeechListener {
     private(set) var transcript = ""
     @ObservationIgnored private var lastChange = Date()
     @ObservationIgnored private var stopRequested = false
+    @ObservationIgnored private var settled = ""
 
     func finish() { stopRequested = true }
+
+    private func heard(_ text: String, isFinal: Bool) {
+        if isFinal { settled += text }
+        transcript = isFinal ? settled : settled + text
+        lastChange = Date()
+    }
 
     func listen() async throws -> String {
         guard phase == .idle else { return "" }
         phase = .preparing
         transcript = ""
+        settled = ""
         stopRequested = false
         defer { phase = .idle }
 
         guard await AVAudioApplication.requestRecordPermission() else { throw ListenError.microphoneDenied }
-        guard SpeechTranscriber.isAvailable,
-              let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "zh-TW"))
-        else { throw ListenError.languageUnsupported }
+        guard let engine = await SpeechEngine.taiwanese() else { throw ListenError.languageUnsupported }
 
-        let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
-        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [engine.module]) {
             try await request.downloadAndInstall()
         }
-        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [engine.module])
         else { throw ListenError.audioUnavailable }
 
-        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        let analyzer = SpeechAnalyzer(modules: [engine.module])
         let (stream, input) = AsyncStream<AnalyzerInput>.makeStream()
         let microphone = MicrophoneTap(target: format, input: input)
         defer { microphone.stop() }
 
         let results = Task { @MainActor in
-            var settled = ""
-            for try await result in transcriber.results {
-                let text = String(result.text.characters)
-                if result.isFinal { settled += text }
-                transcript = result.isFinal ? settled : settled + text
-                lastChange = Date()
+            switch engine {
+            case .conversation(let transcriber):
+                for try await result in transcriber.results {
+                    heard(String(result.text.characters), isFinal: result.isFinal)
+                }
+            case .dictation(let transcriber):
+                for try await result in transcriber.results {
+                    heard(String(result.text.characters), isFinal: result.isFinal)
+                }
             }
         }
         defer { results.cancel() }

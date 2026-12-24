@@ -85,14 +85,18 @@ final class BriefingService {
     private func run(city: City, opening: String?) async {
         isWorking = true
         notice = ""
+        trace("start")
         let butler = Butler.shared
         if let opening { butler.enqueue(opening) }
 
         async let news = NewsClient.topStories()
         let weather = await NewsClient.weather(city)
+        trace("weather fetched")
         guard !Task.isCancelled else { return }
         if let weather { butler.enqueue(weather) }
+        trace("weather queued")
         let (picked, missing) = await news
+        trace("news picked \(picked.count)")
         guard !Task.isCancelled else { return }
 
         guard !picked.isEmpty else {
@@ -107,6 +111,7 @@ final class BriefingService {
         for (index, ranked) in picked.enumerated() {
             let summary = await LocalModel.summarize(ranked.item)
             guard !Task.isCancelled else { return }
+            trace("summary \(index + 1): \(summary)")
             fresh.stories.append(Story(title: ranked.item.title, summary: summary, outlets: ranked.outlets,
                                        region: ranked.item.region, link: ranked.item.link, date: ranked.item.date))
             briefing = fresh
@@ -131,6 +136,12 @@ final class BriefingService {
         notice = "現在抓不到新聞，以下是 \(old.date.formatted(style)) 的晨報。"
         butler.enqueue(notice)
         for story in old.stories { butler.enqueue(story.summary) }
+    }
+
+    private func trace(_ step: String) {
+        #if DEBUG
+        print("TRACE", Date().timeIntervalSince1970, step)
+        #endif
     }
 
     private static var cacheURL: URL {
