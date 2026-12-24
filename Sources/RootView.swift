@@ -2,7 +2,6 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("city") private var cityName = "台北"
     @State private var router = Router.shared
     @State private var alarms = AlarmService()
     @State private var startListening = false
@@ -11,6 +10,7 @@ struct RootView: View {
         TabView(selection: $router.tab) {
             Tab("今日", systemImage: "sun.horizon.fill", value: AppTab.today) { TodayView() }
             Tab("對話", systemImage: "mic.fill", value: AppTab.chat) { ChatView(startListening: $startListening) }
+            Tab("記帳", systemImage: "dollarsign.circle.fill", value: AppTab.ledger) { LedgerView() }
             Tab("設定", systemImage: "gearshape.fill", value: AppTab.settings) { SettingsView() }
         }
         .tint(.orange)
@@ -21,7 +21,8 @@ struct RootView: View {
             runPending()
             BatteryMonitor.shared.start()
             Task { await alarms.updateOldAlarmText() }
-            Task { _ = await VoiceStyle.loadVoices() }
+            Task { if VoiceChoice.current != .system { await NaturalVoice.shared.prepare() } }
+            Task { await WeatherPlace.askPermissionIfNeeded() }
         }
         .onChange(of: router.pending) { if scenePhase == .active { runPending() } }
         #if DEBUG
@@ -37,11 +38,10 @@ struct RootView: View {
         switch router.takePending() {
         case .wakeUp:
             router.tab = .today
-            BriefingService.shared.start(city: .named(cityName),
-                                         opening: Butler.greeting())
+            BriefingService.shared.start(opening: Butler.greeting())
         case .briefing:
             router.tab = .today
-            BriefingService.shared.start(city: .named(cityName))
+            BriefingService.shared.start()
         case .talk:
             BriefingService.shared.stop()
             router.tab = .chat

@@ -5,7 +5,6 @@ struct ChatView: View {
     @Binding var startListening: Bool
     @Environment(\.modelContext) private var store
     @AppStorage("butlerName") private var name = "賈維斯"
-    @AppStorage("city") private var cityName = "台北"
     @State private var chat = Conversation.shared
     @State private var listener = SpeechListener()
     @State private var draft = ""
@@ -39,7 +38,7 @@ struct ChatView: View {
     private var hints: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("按麥克風說話，停頓後會自動送出。").font(.headline)
-            Text("「記住，我對花生過敏」\n「你記得什麼？」\n「今天天氣如何？」\n「播報今天的新聞」")
+            Text("「記住，我對花生過敏」\n「你記得什麼？」\n「今天天氣如何？」\n「播報今天的新聞」\n「記帳，午餐 120 元」\n「這個月花了多少？」")
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -85,7 +84,7 @@ struct ChatView: View {
     }
 
     private func send(_ text: String) {
-        Task { await chat.send(text, name: ButlerName.clean(name), city: .named(cityName), store: store) }
+        Task { await chat.send(text, name: ButlerName.clean(name), store: store) }
     }
 
     private func talk() {

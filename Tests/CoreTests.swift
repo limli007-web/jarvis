@@ -113,12 +113,64 @@ final class CoreTests: XCTestCase {
     }
 
     @MainActor
-    func testWakeUpStartsWithMaster() async {
-        let greeting = Butler.greeting()
-        XCTAssertTrue(greeting.hasPrefix("主人，"))
-        XCTAssertFalse(greeting.contains("賈維斯"))
-        let voices = await VoiceStyle.loadVoices()
-        print("LIVE voices:", voices.map(VoiceStyle.label), greeting)
+    func testWakeUpStartsWithMaster() {
+        XCTAssertTrue(Butler.greeting().hasPrefix("主人，"))
+        XCTAssertFalse(Butler.greeting().contains("賈維斯"))
+    }
+
+    func testSpokenTextReadsNumbersAndSplitsSentences() {
+        XCTAssertEqual(SpokenText.normalize("上午7:00，剩 39%，共 1,250 元"), "上午7點整，剩 百分之39，共 1250 元")
+        XCTAssertEqual(SpokenText.normalize("晚上10:05"), "晚上10點零5分")
+        XCTAssertEqual(SpokenText.chunks("主人，早安。該起床囉！。"), ["主人，早安。", "該起床囉！"])
+    }
+
+    func testNaturalVoiceProducesSound() async throws {
+        try XCTSkipUnless(NaturalVoice.isInstalled, "沒有語音模型")
+        await NaturalVoice.shared.prepare()
+        for voice in VoiceChoice.allCases where voice != .system {
+            let start = Date()
+            let made = await NaturalVoice.shared.synthesize("主人，早安。該起床囉。", speaker: voice.rawValue, speed: 0.96)
+            let samples = try XCTUnwrap(made)
+            let seconds = Double(samples.count) / NaturalVoice.sampleRate
+            print("LIVE voice \(voice.label) audio \(seconds)s in \(Date().timeIntervalSince(start))s")
+            XCTAssertGreaterThan(seconds, 1)
+            XCTAssertGreaterThan(samples.map(abs).max() ?? 0, 0.05)
+        }
+    }
+
+    func testSpokenExpenses() {
+        func parse(_ text: String) -> SpokenExpense? { SpokenExpense.parse(text) }
+        XCTAssertEqual(parse("，午餐 120 元"), .init(item: "午餐", amount: 120, pay: .cash, daysAgo: 0))
+        XCTAssertEqual(parse("昨天計程車250塊刷卡"), .init(item: "計程車", amount: 250, pay: .card, daysAgo: 1))
+        XCTAssertEqual(parse("買3杯咖啡 1,180 元。"), .init(item: "買3杯咖啡", amount: 1180, pay: .cash, daysAgo: 0))
+        XCTAssertEqual(parse("晚餐一百二十元"), .init(item: "晚餐", amount: 120, pay: .cash, daysAgo: 0))
+        XCTAssertNil(parse("午餐"))
+        XCTAssertEqual(["兩千五", "兩千零五", "三萬兩千", "十五", "一百零八"].map(ChineseNumber.parse), [2500, 2005, 32000, 15, 108])
+    }
+
+    func testLedgerCommands() {
+        XCTAssertEqual(Command.parse("記帳，午餐 120 元"),
+                       .expense(.init(item: "午餐", amount: 120, pay: .cash, daysAgo: 0)))
+        XCTAssertEqual(Command.parse("幫我記帳"), .expenseUnclear)
+        XCTAssertEqual(Command.parse("這個月花了多少？"), .spending)
+        XCTAssertEqual(Command.parse("卡費還有多少沒繳"), .bills)
+    }
+
+    func testLedgerSnapshot() throws {
+        let text = """
+            賈維斯同步 {"kind":"ledger","v":1,"at":1798120800000,"month":"2026-12","out":12345,"inc":52000,"cash":345,\
+            "card":10000,"bank":2000,"pend":0,"cats":{"餐飲":3200,"交通":800},\
+            "bills":[{"bank":"國泰","due":"2026-12-27","left":9200},{"bank":"富邦","due":null,"left":0}],"imported":["man-1"]}
+            """
+        let ledger = try XCTUnwrap(LedgerSnapshot.parse(text))
+        let today = try XCTUnwrap(LedgerText.date("2026-12-24"))
+        XCTAssertTrue(ledger.spendingSentence(now: today, waiting: [120]).contains("支出 12,345 元，最多的是餐飲，3,200 元"))
+        XCTAssertEqual(ledger.billSentence(), "國泰卡費還要繳 9,200 元，12月27日截止。")
+        XCTAssertEqual(ledger.dueSoonSentence(now: today), "提醒主人，國泰卡費12月27日截止。")
+        XCTAssertNil(ledger.dueSoonSentence(now: try XCTUnwrap(LedgerText.date("2026-12-20"))))
+        XCTAssertTrue(ledger.spendingSentence(now: try XCTUnwrap(LedgerText.date("2027-01-02")), waiting: []).contains("重新同步"))
+        XCTAssertNil(LedgerSnapshot.parse("午餐 120"))
+        print("LIVE payload:", ExpensePayload(items: [.init(id: "man-1798120800000", d: "2026-12-24", a: 120, m: "午餐", pay: "cash")]).text() ?? "")
     }
 
     /// 真實網路：只印出結果供檢查，來源暫時斷線不算失敗。

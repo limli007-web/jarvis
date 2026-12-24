@@ -4,23 +4,25 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Show Xcode version
-        run: xcodebuild -version
-      - name: Generate project
+      - name: Prepare
         run: |
           brew install xcodegen
+          scripts/fetch-voice.sh
           xcodegen generate
       - name: Test
         run: |
           set -o pipefail
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print(next(d['udid'] for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if 'iPhone' in d['name']))")
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print(next(d['udid'] for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if 'Pro Max' in d['name']))")
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcodebuild test -project Jarvis.xcodeproj -scheme Jarvis \
             -destination "id=$UDID" -derivedDataPath build | tee test.log
@@ -31,16 +33,17 @@ jobs:
             -project Jarvis.xcodeproj -scheme Jarvis -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | tee build.log
+          du -sh build/Build/Products/Release-iphoneos/Jarvis.app
       - name: Show errors
         if: failure()
-        run: grep -E "error:" build.log test.log | sort -u || true
-      - name: Package ipa
+        run: grep -hE "error:" build.log test.log | sort -u || true
+      - name: Release ipa
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Jarvis.app Payload/
           zip -qry Jarvis.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Jarvis
-          path: Jarvis.ipa
-          if-no-files-found: error
+          version=v$(awk -F'"' '/MARKETING_VERSION/{print $2}' project.yml)
+          gh release delete "$version" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$version" Jarvis.ipa --target "$GITHUB_SHA" --title "賈維斯 $version" --notes "下載 Jarvis.ipa，拖進 Sideloadly 安裝。"

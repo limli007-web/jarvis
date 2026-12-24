@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 import Observation
 
-/// 管家的聲音。
+/// 管家的聲音：文字排隊 → 逐句合成 → 接續播放。自然語音失敗時自動改用系統聲音。
 @MainActor
 @Observable
 final class Butler {
@@ -11,13 +11,40 @@ final class Butler {
     private(set) var isSpeaking = false
     /// 正在聽主人說話時，不要插嘴，也不要動到麥克風的音訊設定。
     @ObservationIgnored var isListening = false
+
+    @ObservationIgnored private var queue: [String] = []
+    @ObservationIgnored private var worker: Task<Void, Never>?
+    /// 每次停止就加一，用來忽略停止前還在合成或播放的舊內容。
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var playing = 0
+
+    @ObservationIgnored private let engine = AVAudioEngine()
+    @ObservationIgnored private let player = AVAudioPlayerNode()
+    @ObservationIgnored private let format = AVAudioFormat(
+        standardFormatWithSampleRate: NaturalVoice.sampleRate, channels: 1)!
     @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
     @ObservationIgnored private let observer = SpeechObserver()
 
     private init() {
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: format)
         synthesizer.delegate = observer
-        observer.onQueueEvent = { [weak self] in
-            Task { @MainActor in self?.queueChanged() }
+        observer.onEnd = { [weak self] in
+            Task { @MainActor in self?.refresh() }
+        }
+        // 來電、其他鬧鐘打斷時停下來，不要之後突然又開口。
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
+            Task { @MainActor in self?.stop() }
+        }
+        // 插拔耳機會讓音訊引擎停住，重新啟動才能接著播。
+        NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.resumeAfterRouteChange() }
         }
     }
 
@@ -36,51 +63,114 @@ final class Butler {
 
     /// 打斷目前的話，立刻說這句。
     func say(_ text: String) {
-        synthesizer.stopSpeaking(at: .immediate)
+        stop()
         enqueue(text)
     }
 
     /// 排在目前的話後面。
     func enqueue(_ text: String) {
-        // .playback：手機靜音時也要出聲。
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
-        try? session.setActive(true)
-
-        let utterance = AVSpeechUtterance(string: text)
-        let style = VoiceStyle.current
-        utterance.voice = VoiceStyle.selectedVoice()
-        utterance.pitchMultiplier = style.pitch
-        utterance.rate = style.rate
-        utterance.postUtteranceDelay = 0.3
+        queue += SpokenText.chunks(text)
+        guard !queue.isEmpty else { return }
         isSpeaking = true
-        synthesizer.speak(utterance)
+        if worker == nil { startWorker() }
     }
 
     /// 給背景的捷徑用：等話說完才結束，否則系統會提早收走 app。
-    func waitUntilQuiet(limit: TimeInterval = 20) async {
+    func waitUntilQuiet(limit: TimeInterval = 25) async {
         let deadline = Date().addingTimeInterval(limit)
         while isSpeaking, Date() < deadline { try? await Task.sleep(for: .milliseconds(200)) }
     }
 
     func stop() {
+        generation += 1
+        queue = []
+        worker?.cancel()
+        worker = nil
+        playing = 0
+        player.stop()
+        engine.pause()
         synthesizer.stopSpeaking(at: .immediate)
         isSpeaking = false
     }
 
-    private func queueChanged() {
-        isSpeaking = synthesizer.isSpeaking
+    private func startWorker() {
+        let current = generation
+        worker = Task {
+            while current == generation, !queue.isEmpty {
+                let sentence = queue.removeFirst()
+                let voice = VoiceChoice.current
+                var samples: [Float]?
+                if voice != .system {
+                    samples = await NaturalVoice.shared.synthesize(
+                        sentence, speaker: voice.rawValue, speed: VoiceSpeed.current.factor)
+                }
+                guard current == generation else { return }
+                if let samples, play(samples, generation: current) { continue }
+                // 等自然語音播完，兩種聲音才不會疊在一起。
+                while playing > 0, current == generation { try? await Task.sleep(for: .milliseconds(50)) }
+                guard current == generation else { return }
+                speakWithSystemVoice(sentence)
+            }
+            guard current == generation else { return }
+            worker = nil
+            refresh()
+        }
+    }
+
+    private func activateSession() {
+        // .playback：手機靜音時也要出聲。
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
+        try? session.setActive(true)
+    }
+
+    private func play(_ samples: [Float], generation current: Int) -> Bool {
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
+              let channel = buffer.floatChannelData?[0] else { return false }
+        samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: samples.count) }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+
+        if !engine.isRunning {
+            activateSession()
+            do { try engine.start() } catch { return false }
+        }
+        playing += 1
+        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            Task { @MainActor in self?.finishedPlaying(generation: current) }
+        }
+        player.play()
+        return true
+    }
+
+    private func finishedPlaying(generation finished: Int) {
+        guard finished == generation else { return }
+        playing = max(0, playing - 1)
+        refresh()
+    }
+
+    private func speakWithSystemVoice(_ text: String) {
+        activateSession()
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = AVSpeechSynthesisVoice(language: "zh-TW")
+        utterance.pitchMultiplier = 1.1
+        synthesizer.speak(utterance)
+    }
+
+    private func resumeAfterRouteChange() {
+        guard playing > 0 else { return }
+        try? engine.start()
+        if engine.isRunning { player.play() } else { stop() }
+    }
+
+    private func refresh() {
+        isSpeaking = worker != nil || playing > 0 || synthesizer.isSpeaking
+        if !isSpeaking { engine.pause() }
     }
 }
 
 private final class SpeechObserver: NSObject, AVSpeechSynthesizerDelegate {
-    var onQueueEvent: (() -> Void)?
+    var onEnd: (() -> Void)?
 
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        onQueueEvent?()
-    }
-
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        onQueueEvent?()
-    }
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { onEnd?() }
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { onEnd?() }
 }
