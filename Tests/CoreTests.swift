@@ -51,6 +51,7 @@ final class CoreTests: XCTestCase {
         let trend = RSSParser.parse(Data(xml.utf8), feed: .trending(.domestic))
         XCTAssertEqual(trend.first?.title, "首波寒流南下 18縣市低溫特報")
         XCTAssertEqual(trend.first?.alsoReportedBy, ["TVBS"])
+        XCTAssertEqual(trend.first?.relatedHeadlines, ["寒流"])
 
         let article = item("寒流來襲 氣象署發布低溫特報", "首波寒流南下，氣象署對18縣市發布低溫特報，影響至週日。")
         let picked = NewsRanker.pick(trend + [article], now: now)

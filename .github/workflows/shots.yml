@@ -20,7 +20,7 @@ jobs:
             sleep 25
             xcrun simctl io $U screenshot $t.png
             sips -Z 1000 -s format jpeg -s formatOptions 45 $t.png --out $t.jpg >/dev/null
-            echo "SHOT $t $(base64 -i $t.jpg | tr -d '\n')"
+            base64 -i $t.jpg | fold -w 1000 | sed "s/^/SHOT $t /"
           done
           xcrun simctl terminate $U app.jarvis.butler || true; xcrun simctl io $U screenshot home.png
-          sips -Z 1000 -s format jpeg -s formatOptions 45 home.png --out home.jpg >/dev/null; echo "SHOT home $(base64 -i home.jpg | tr -d '\n')"
+          sips -Z 1000 -s format jpeg -s formatOptions 45 home.png --out home.jpg >/dev/null; base64 -i home.jpg | fold -w 1000 | sed "s/^/SHOT home /"

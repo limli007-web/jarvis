@@ -41,6 +41,13 @@ struct NewsItem: Sendable, Equatable {
     var trendRank: Int?
     /// 熱門排行列出的其他報導媒體。
     var alsoReportedBy: Set<String> = []
+    /// 其他媒體對同一件事下的標題。
+    var relatedHeadlines: [String] = []
+
+    /// 摘要唯一能依據的文字。
+    var sourceText: String {
+        ([title] + (body.isEmpty ? relatedHeadlines : [body])).joined(separator: "\n")
+    }
 
     var isTruncated: Bool { body.hasSuffix("…") || body.hasSuffix("...") }
 }
@@ -120,11 +127,14 @@ final class RSSParser: NSObject, XMLParserDelegate {
             headline = String(title[..<dash.lowerBound])
             outlet = String(title[dash.upperBound...])
         }
-        let regex = try! NSRegularExpression(pattern: "<font[^>]*>([^<]+)</font>")
-        let names = regex.matches(in: related, range: NSRange(related.startIndex..., in: related))
-            .compactMap { Range($0.range(at: 1), in: related).map { TextTools.stripHTML(String(related[$0])) } }
+        func contents(of tag: String) -> [String] {
+            let regex = try! NSRegularExpression(pattern: "<\(tag)[^>]*>([^<]+)</\(tag)>")
+            return regex.matches(in: related, range: NSRange(related.startIndex..., in: related))
+                .compactMap { Range($0.range(at: 1), in: related).map { TextTools.stripHTML(String(related[$0])) } }
+        }
         return NewsItem(title: headline, body: "", link: link, date: date, outlet: outlet, region: feed.region,
-                        trendRank: items.count, alsoReportedBy: Set(names))
+                        trendRank: items.count, alsoReportedBy: Set(contents(of: "font")),
+                        relatedHeadlines: Array(contents(of: "a").filter { $0 != headline }.prefix(5)))
     }
 }
 
