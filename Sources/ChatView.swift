@@ -110,7 +110,7 @@ private struct Bubble: View {
             .textSelection(.enabled)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(message.fromUser ? Color.orange.opacity(0.25) : Color(.secondarySystemBackground),
+            .background(message.fromUser ? Color.accentColor.opacity(0.22) : Color(.secondarySystemBackground),
                         in: .rect(cornerRadius: 16))
             .frame(maxWidth: .infinity, alignment: message.fromUser ? .trailing : .leading)
     }

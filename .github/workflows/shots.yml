@@ -1,0 +1,22 @@
+name: shots
+on: {push: {branches: [entry-screen]}}
+permissions: {contents: read}
+jobs:
+  s:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -o pipefail
+          brew install xcodegen >/dev/null; mkdir VoiceModel; xcodegen generate
+          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print(next(d['udid'] for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if 'Pro Max' in d['name']))")
+          xcodebuild build -project Jarvis.xcodeproj -scheme Jarvis -destination "id=$U" -derivedDataPath build -quiet 2>&1 | grep -E "error:" && exit 1 || true
+          xcrun simctl boot $U || true; xcrun simctl bootstatus $U
+          xcrun simctl install $U build/Build/Products/Debug-iphonesimulator/Jarvis.app
+          xcrun simctl privacy $U grant location app.jarvis.butler
+          shot(){ xcrun simctl io $U screenshot $1.png; sips -Z 1000 -s format jpeg -s formatOptions 45 $1.png --out $1.jpg >/dev/null; base64 -i $1.jpg | fold -w 1000 | sed "s/^/SHOT $1 /"; }
+          xcrun simctl launch $U app.jarvis.butler -holdEntry YES; sleep 12; shot entry
+          xcrun simctl terminate $U app.jarvis.butler; xcrun simctl launch $U app.jarvis.butler; sleep 14; shot today
+          xcrun simctl terminate $U app.jarvis.butler; xcrun simctl launch $U app.jarvis.butler -startTab settings -autoBriefing NO; sleep 14; shot settings
+          xcrun simctl terminate $U app.jarvis.butler; sleep 2; shot home
