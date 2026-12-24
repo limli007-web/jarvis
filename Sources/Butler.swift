@@ -9,6 +9,8 @@ final class Butler {
     static let shared = Butler()
 
     private(set) var isSpeaking = false
+    /// 正在聽主人說話時，不要插嘴，也不要動到麥克風的音訊設定。
+    @ObservationIgnored var isListening = false
     @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
     @ObservationIgnored private let observer = SpeechObserver()
 
@@ -19,9 +21,9 @@ final class Butler {
         }
     }
 
-    static func greeting(name: String, now: Date = Date()) -> String {
+    static func greeting(now: Date = Date()) -> String {
         let style = Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale(identifier: "zh_TW"))
-        return "\(hello(now))，我是\(name)。現在是\(now.formatted(style))，該起床了。"
+        return "主人，\(hello(now))。現在是\(now.formatted(style))，該起床囉。"
     }
 
     static func hello(_ now: Date = Date()) -> String {
@@ -46,10 +48,19 @@ final class Butler {
         try? session.setActive(true)
 
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "zh-TW")
-        utterance.postUtteranceDelay = 0.25
+        let style = VoiceStyle.current
+        utterance.voice = VoiceStyle.selectedVoice()
+        utterance.pitchMultiplier = style.pitch
+        utterance.rate = style.rate
+        utterance.postUtteranceDelay = 0.3
         isSpeaking = true
         synthesizer.speak(utterance)
+    }
+
+    /// 給背景的捷徑用：等話說完才結束，否則系統會提早收走 app。
+    func waitUntilQuiet(limit: TimeInterval = 20) async {
+        let deadline = Date().addingTimeInterval(limit)
+        while isSpeaking, Date() < deadline { try? await Task.sleep(for: .milliseconds(200)) }
     }
 
     func stop() {

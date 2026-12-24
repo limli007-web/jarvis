@@ -93,7 +93,8 @@ final class BriefingService {
         isWorking = true
         notice = ""
         let butler = Butler.shared
-        if let opening { butler.enqueue(opening) }
+        butler.enqueue(opening ?? "主人，\(Butler.hello())。為你播報今天的重點。")
+        if let battery = BatteryMonitor.shared.dueReminder() { butler.enqueue(battery) }
 
         async let news = NewsClient.topStories()
         let weather = await NewsClient.weather(city)
@@ -119,7 +120,7 @@ final class BriefingService {
             briefing = fresh
             butler.enqueue("第 \(index + 1) 則，\(ranked.item.region.rawValue)。\(summary)")
         }
-        butler.enqueue("以上是今天的晨報。")
+        butler.enqueue("以上是今天的晨報，祝主人有美好的一天。")
         if !missing.isEmpty { notice = "這次抓不到：\(missing.joined(separator: "、"))" }
         if let data = try? JSONEncoder().encode(fresh) {
             try? data.write(to: Self.cacheURL, options: .atomic)
