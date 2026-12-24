@@ -1,62 +1,46 @@
 import AVFoundation
 
-/// 同一個系統聲音，用音高和語速調出不同個性。
-enum VoiceStyle: String, CaseIterable, Identifiable {
-    case sweet = "溫柔可愛", natural = "自然", calm = "沉穩"
+/// 六種內建的自然聲音，加上系統聲音。說明依實測的音高與起伏標示。
+enum VoiceChoice: Int, CaseIterable, Identifiable {
+    case one = 41, two = 11, three = 54, four = 3, five = 14, six = 31, system = -1
 
-    static let styleKey = "voiceStyle"
-    static let voiceKey = "voiceID"
+    static let key = "voiceChoice"
+    static let speedKey = "voiceSpeed"
+    static let fallback = VoiceChoice.two
 
-    var id: String { rawValue }
+    var id: Int { rawValue }
 
-    var pitch: Float {
+    var label: String {
         switch self {
-        case .sweet: 1.18
-        case .natural: 1.0
-        case .calm: 0.92
+        case .one: "一號（高音、活潑）"
+        case .two: "二號（高音、平穩）"
+        case .three: "三號（偏高、柔和）"
+        case .four: "四號（中高、平穩）"
+        case .five: "五號（中音、自然）"
+        case .six: "六號（低柔、中性）"
+        case .system: "iPhone 系統聲音"
         }
     }
 
-    var rate: Float {
+    static var current: VoiceChoice {
+        guard let stored = UserDefaults.standard.object(forKey: key) as? Int else { return fallback }
+        return VoiceChoice(rawValue: stored) ?? fallback
+    }
+}
+
+enum VoiceSpeed: Double, CaseIterable, Identifiable {
+    case slow = 0.88, normal = 0.96, fast = 1.1
+
+    var id: Double { rawValue }
+    var label: String {
         switch self {
-        case .sweet: 0.47
-        case .natural: 0.5
-        case .calm: 0.46
+        case .slow: "慢"
+        case .normal: "正常"
+        case .fast: "快"
         }
     }
 
-    static var current: VoiceStyle {
-        UserDefaults.standard.string(forKey: styleKey).flatMap(VoiceStyle.init) ?? .sweet
-    }
-
-    private static let bestVoiceKey = "bestVoiceID"
-
-    /// 手機上已安裝的台灣中文聲音，音質好的排前面。
-    /// 查詢可能很慢，所以在背景執行，並記下最好的那個給播報直接使用。
-    static func loadVoices() async -> [AVSpeechSynthesisVoice] {
-        await Task.detached(priority: .utility) {
-            let voices = AVSpeechSynthesisVoice.speechVoices()
-                .filter { $0.language == "zh-TW" }
-                .sorted { ($0.quality.rawValue, $1.name) > ($1.quality.rawValue, $0.name) }
-            UserDefaults.standard.set(voices.first?.identifier, forKey: bestVoiceKey)
-            return voices
-        }.value
-    }
-
-    /// 指定的聲音 → 音質最好的 → 系統預設；被刪除的聲音會自動跳過。
-    static func selectedVoice() -> AVSpeechSynthesisVoice? {
-        for key in [voiceKey, bestVoiceKey] {
-            if let id = UserDefaults.standard.string(forKey: key), !id.isEmpty,
-               let voice = AVSpeechSynthesisVoice(identifier: id) { return voice }
-        }
-        return AVSpeechSynthesisVoice(language: "zh-TW")
-    }
-
-    static func label(_ voice: AVSpeechSynthesisVoice) -> String {
-        switch voice.quality {
-        case .premium: "\(voice.name)（高級）"
-        case .enhanced: "\(voice.name)（增強）"
-        default: voice.name
-        }
+    static var current: VoiceSpeed {
+        VoiceSpeed(rawValue: UserDefaults.standard.double(forKey: VoiceChoice.speedKey)) ?? .normal
     }
 }

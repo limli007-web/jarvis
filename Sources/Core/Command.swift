@@ -3,6 +3,7 @@ import Foundation
 /// 固定指令由程式判斷，不交給模型猜，結果才可靠。
 enum Command: Equatable {
     case remember(String), listMemories, briefing, weather, chat(String)
+    case expense(SpokenExpense), expenseUnclear, spending, bills
 
     static func parse(_ raw: String) -> Command {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -10,6 +11,14 @@ enum Command: Equatable {
             let fact = text.dropFirst(prefix.count)
                 .trimmingCharacters(in: CharacterSet(charactersIn: "，,：:。 "))
             return fact.isEmpty ? .chat(text) : .remember(fact)
+        }
+        for prefix in ["請幫我記帳", "幫我記帳", "幫我記一筆", "記一筆帳", "記一筆", "記帳"] where text.hasPrefix(prefix) {
+            return SpokenExpense.parse(String(text.dropFirst(prefix.count))).map(Command.expense) ?? .expenseUnclear
+        }
+        if ["卡費", "信用卡帳單"].contains(where: text.contains), text.count <= 20 { return .bills }
+        if ["花了多少", "花多少", "本月支出", "這個月支出", "這個月開銷", "本月開銷"].contains(where: text.contains),
+           !["上個月", "去年", "昨天", "今天"].contains(where: text.contains) {
+            return .spending
         }
         if ["你記得什麼", "你記住了什麼", "你記得哪些", "你記住哪些"].contains(where: text.contains) { return .listMemories }
         if text.contains("晨報") { return .briefing }

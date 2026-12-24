@@ -2,7 +2,6 @@ import SwiftUI
 
 struct TodayView: View {
     @Environment(AlarmService.self) private var alarms
-    @AppStorage("city") private var cityName = "台北"
     @AppStorage("wakeMinutes") private var wakeMinutes = 7 * 60
     @State private var service = BriefingService.shared
     @State private var butler = Butler.shared
@@ -14,7 +13,7 @@ struct TodayView: View {
             List {
                 Section {
                     Button {
-                        isPlaying ? service.stop() : service.start(city: .named(cityName))
+                        isPlaying ? service.stop() : service.start()
                     } label: {
                         Label(isPlaying ? "停止播報" : "播報晨報",
                               systemImage: isPlaying ? "stop.fill" : "play.fill")

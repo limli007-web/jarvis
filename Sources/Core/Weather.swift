@@ -63,7 +63,7 @@ struct Forecast: Decodable, Sendable {
         parts.queryItems = [
             .init(name: "latitude", value: "\(city.latitude)"), .init(name: "longitude", value: "\(city.longitude)"),
             .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"),
-            .init(name: "timezone", value: "Asia/Taipei"), .init(name: "forecast_days", value: "1"),
+            .init(name: "timezone", value: "auto"), .init(name: "forecast_days", value: "1"),
         ]
         return parts.url!
     }

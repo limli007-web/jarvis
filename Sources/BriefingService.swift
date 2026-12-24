@@ -76,9 +76,9 @@ final class BriefingService {
         }
     }
 
-    func start(city: City, opening: String? = nil) {
+    func start(opening: String? = nil) {
         stop()
-        task = Task { await run(city: city, opening: opening) }
+        task = Task { await run(opening: opening) }
     }
 
     func stop() {
@@ -89,7 +89,7 @@ final class BriefingService {
     }
 
     /// 邊準備邊唸：天氣先出聲，新聞摘要好一則唸一則。
-    private func run(city: City, opening: String?) async {
+    private func run(opening: String?) async {
         isWorking = true
         notice = ""
         let butler = Butler.shared
@@ -97,9 +97,10 @@ final class BriefingService {
         if let battery = BatteryMonitor.shared.dueReminder() { butler.enqueue(battery) }
 
         async let news = NewsClient.topStories()
-        let weather = await NewsClient.weather(city)
+        let weather = await NewsClient.weather(await WeatherPlace.resolve())
         guard !Task.isCancelled else { return }
         if let weather { butler.enqueue(weather) }
+        if let due = LedgerStore.shared.snapshot?.dueSoonSentence(now: Date()) { butler.enqueue(due) }
         let (picked, missing) = await news
         guard !Task.isCancelled else { return }
 

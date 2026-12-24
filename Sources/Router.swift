@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-enum AppTab: String { case today, chat, settings }
+enum AppTab: String { case today, chat, ledger, settings }
 
 /// 鬧鐘、Siri、動作按鈕要求的事，等 app 進入前景後執行；逾時作廢。
 @MainActor

@@ -1,17 +1,14 @@
-import AVFoundation
 import SwiftData
 import SwiftUI
 
 struct SettingsView: View {
     @Environment(AlarmService.self) private var alarms
-    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("butlerName") private var name = "賈維斯"
-    @AppStorage("city") private var cityName = "台北"
+    @AppStorage(WeatherPlace.key) private var place = WeatherPlace.current
     @AppStorage("wakeMinutes") private var wakeMinutes = 7 * 60
     @Query private var memories: [MemoryItem]
-    @AppStorage(VoiceStyle.styleKey) private var style = VoiceStyle.sweet
-    @AppStorage(VoiceStyle.voiceKey) private var voiceID = ""
-    @State private var voices: [AVSpeechSynthesisVoice] = []
+    @AppStorage(VoiceChoice.key) private var voice = VoiceChoice.fallback
+    @AppStorage(VoiceChoice.speedKey) private var speed = VoiceSpeed.normal
     @State private var checks: [CheckResult] = []
     @State private var message = ""
     @State private var busy = false
@@ -44,8 +41,13 @@ struct SettingsView: View {
                     LabeledContent("名字") {
                         TextField("名字", text: $name).multilineTextAlignment(.trailing)
                     }
-                    Picker("天氣地點", selection: $cityName) {
+                    Picker("天氣地點", selection: $place) {
+                        Text(WeatherPlace.current).tag(WeatherPlace.current)
                         ForEach(City.all) { Text($0.name).tag($0.name) }
+                    }
+                    if place == WeatherPlace.current, WeatherPlace.isDenied,
+                       let settings = URL(string: UIApplication.openSettingsURLString) {
+                        Link("定位沒有開啟，點這裡到設定允許", destination: settings)
                     }
                     NavigationLink { MemoryView() } label: {
                         LabeledContent("記憶", value: "\(memories.count) 件")
@@ -53,20 +55,17 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("個性", selection: $style) {
-                        ForEach(VoiceStyle.allCases) { Text($0.rawValue).tag($0) }
+                    Picker("聲音", selection: $voice) {
+                        ForEach(VoiceChoice.allCases) { Text($0.label).tag($0) }
                     }
-                    Picker("聲音", selection: $voiceID) {
-                        Text("自動（音質最好的）").tag("")
-                        ForEach(voices, id: \.identifier) { Text(VoiceStyle.label($0)).tag($0.identifier) }
+                    Picker("語速", selection: $speed) {
+                        ForEach(VoiceSpeed.allCases) { Text($0.label).tag($0) }
                     }
-                    Button("試聽") {
-                        Butler.shared.say("主人，\(Butler.hello())。今天也要好好照顧自己喔。")
-                    }
+                    Button("試聽") { sample() }
                 } header: {
                     Text("聲音")
                 } footer: {
-                    Text("想要更自然的聲音，可在 iPhone 的「設定 → 輔助使用」的朗讀設定中，下載「中文（台灣）」的增強版聲音。")
+                    Text(NaturalVoice.isInstalled ? "一號到六號是裝在 app 裡的 AI 語音，不用連網。換聲音時會自動試聽。" : "這個版本沒有裝入 AI 語音，會使用系統聲音。")
                 }
 
                 Section {
@@ -92,14 +91,19 @@ struct SettingsView: View {
                 } header: {
                     Text("手機能力")
                 } footer: {
-                    Text("對話與記憶只在這支手機處理。連網只用來抓天氣和新聞。")
+                    Text("對話與記憶只在這支手機處理。連網只用來抓天氣、新聞和查詢所在縣市，位置只精確到約 1 公里。")
                 }
             }
             .disabled(busy)
             .navigationTitle("設定")
             .task { checks = await Diagnostics.run() }
-            .task(id: scenePhase) { if scenePhase == .active { voices = await VoiceStyle.loadVoices() } }
+            .onChange(of: voice) { sample() }
+            .onChange(of: speed) { sample() }
         }
+    }
+
+    private func sample() {
+        Butler.shared.say("主人，\(Butler.hello())。今天也要好好照顧自己喔。")
     }
 
     private var wakeTime: Binding<Date> {
