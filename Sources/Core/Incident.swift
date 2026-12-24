@@ -223,6 +223,16 @@ struct IncidentQuery: Equatable {
         }
     }
 
+    /// 搜尋引擎會混進無關報導，標題真的提到事故才算。
+    func isRelevant(_ title: String) -> Bool {
+        let words = switch kind {
+        case .fire: ["火", "濃煙", "黑煙", "燒", "爆"]
+        case .traffic: ["車禍", "事故", "撞", "翻車", "封閉", "回堵"]
+        case .other: ["事故", "意外", "火警", "火災", "爆炸", "停電", "淹水", "撞", "傷", "地震", "外洩"]
+        }
+        return words.contains(where: title.contains) && !title.contains("火鍋") && !title.contains("煙火")
+    }
+
     func searchURL(county: String) -> URL {
         var parts = URLComponents(string: "https://news.google.com/rss/search")!
         parts.queryItems = [.init(name: "q", value: "\(county) \(searchWords) when:1d"), .init(name: "hl", value: "zh-TW"),
@@ -267,7 +277,7 @@ struct IncidentReport {
         switch fire {
         case .ok:
             if let first = dispatches.first {
-                let clock = first.time.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute())
+                let clock = LedgerText.clock(first.time)
                 let units = first.units.isEmpty ? "" : "，出動\(first.units[0])\(first.units.count > 1 ? "等 \(first.units.count) 個單位" : "")"
                 parts.append("\(county)消防局 \(clock) 受理\(first.type)\(first.detail.isEmpty ? "" : "，\(first.detail)")，地點在\(first.place)\(units)。")
                 if dispatches.count > 1 { parts.append("近三小時另有 \(dispatches.count - 1) 件類似案件。") }

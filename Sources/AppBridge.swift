@@ -26,7 +26,7 @@ enum PersonalData {
         guard !events.isEmpty else { return daysAhead == 0 ? "今天接下來沒有行程。" : "\(word)沒有行程。" }
         let list = events.prefix(5).map { event in
             let title = event.title ?? "未命名行程"
-            return event.isAllDay ? "全天，\(title)" : "\(event.startDate.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()))，\(title)"
+            return event.isAllDay ? "全天，\(title)" : "\(LedgerText.clock(event.startDate))，\(title)"
         }
         return "\(word)有 \(events.count) 個行程：\(list.joined(separator: "；"))。"
     }

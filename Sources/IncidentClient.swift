@@ -37,7 +37,7 @@ enum IncidentClient {
         }
         if let items = await newsResult {
             report.newsStatus = .ok
-            report.news = Array(items.filter { now.timeIntervalSince($0.date) < 12 * 3600 }.sorted { $0.date > $1.date }.prefix(5))
+            report.news = Array(items.filter { now.timeIntervalSince($0.date) < 12 * 3600 && query.isRelevant($0.title) }.sorted { $0.date > $1.date }.prefix(5))
         }
         return report
     }

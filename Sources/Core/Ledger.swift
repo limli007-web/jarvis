@@ -80,6 +80,7 @@ enum LedgerText {
     }
 
     static func day(_ date: Date) -> String { formatter("yyyy-MM-dd").string(from: date) }
+    static func clock(_ date: Date) -> String { formatter("HH:mm").string(from: date) }
     static func date(_ day: String) -> Date? { formatter("yyyy-MM-dd").date(from: day) }
     static func spokenDay(_ date: Date) -> String { formatter("M月d日").string(from: date) }
     static func money(_ value: Double) -> String {

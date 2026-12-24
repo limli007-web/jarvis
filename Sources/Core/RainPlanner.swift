@@ -51,10 +51,10 @@ struct WeatherAlert: Equatable {
 
 /// 降雨：開始前 1 小時通知，最晚不少於 30 分鐘。降雪：提前一天。
 enum RainPlanner {
-    static let rainChance = 50
-    static let rainAmount = 0.3
-
-    static func isRainy(_ slot: HourSlot) -> Bool { slot.rain >= rainAmount && slot.chance >= rainChance }
+    /// 雨量明顯且過半機率，或是機率很高的毛毛雨。
+    static func isRainy(_ slot: HourSlot) -> Bool {
+        (slot.rain >= 0.3 && slot.chance >= 50) || (slot.rain >= 0.1 && slot.chance >= 70)
+    }
 
     /// 前兩小時都沒下雨，才算「開始下雨」。
     static func rainStarts(_ slots: [HourSlot], now: Date) -> [HourSlot] {
@@ -78,6 +78,15 @@ enum RainPlanner {
             alerts.append(WeatherAlert(
                 kind: .rain, start: slot.start, fireAt: fire > now ? fire : nil,
                 body: "主人，\(city)大約 \(clock(slot.start, calendar)) 會開始下雨，降雨機率 \(slot.chance)%，記得帶傘。"))
+        }
+        // 半夜開始、早上還在下的雨，起床時補提醒。
+        let started = Set(alerts.map(\.start))
+        for (index, slot) in slots.enumerated() where index > 0 && isRainy(slot) && !started.contains(slot.start)
+            && calendar.component(.hour, from: slot.start) == 7 && slot.start > now
+            && slot.start < now.addingTimeInterval(48 * 3600) && slots[max(0, index - 2)..<index].contains(where: isRainy) {
+            let fire = slot.start.addingTimeInterval(-1800)
+            alerts.append(WeatherAlert(kind: .rain, start: slot.start, fireAt: fire > now ? fire : nil,
+                                       body: "主人，\(city)早上還在下雨，降雨機率 \(slot.chance)%，出門記得帶傘。"))
         }
         if let snow = slots.first(where: { $0.snow >= 0.1 && $0.start > now }) {
             let fire = snow.start.addingTimeInterval(-86400)

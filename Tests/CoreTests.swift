@@ -199,6 +199,16 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(RainPlanner.todaySentence(slots, now: start, calendar: taipei), "今天大約 15:00 會開始下雨。")
     }
 
+    func testOvernightRainIsMentionedInTheMorning() {
+        let start = moment("2026-12-25 22:00")
+        let alerts = RainPlanner.plan(hours(from: start, count: 24, rainAt: Set(5...12)), city: "桃園市",
+                                      now: start.addingTimeInterval(60), calendar: taipei)
+        XCTAssertEqual(alerts.map(\.fireAt), [moment("2026-12-26 06:30")])
+        XCTAssertTrue(alerts.first?.body.contains("早上還在下雨") ?? false)
+        XCTAssertTrue(RainPlanner.isRainy(HourSlot(start: start, rain: 0.1, chance: 94, snow: 0)))
+        XCTAssertFalse(RainPlanner.isRainy(HourSlot(start: start, rain: 0.1, chance: 55, snow: 0)))
+    }
+
     func testRainSoonFiresNowAndSnowOneDayAhead() {
         let start = moment("2026-12-25 08:00")
         let soon = RainPlanner.plan(hours(from: start, rainAt: [1]), city: "桃園市", now: moment("2026-12-25 08:25"), calendar: taipei)
@@ -260,6 +270,9 @@ final class CoreTests: XCTestCase {
         let query = IncidentQuery("臺中西屯冒濃煙")
         XCTAssertEqual(query.county, "台中市")
         XCTAssertEqual(query.kind, .fire)
+        XCTAssertTrue(query.isRelevant("西屯工廠火警竄濃煙"))
+        XCTAssertFalse(query.isRelevant("台中市長明天宣誓就職"))
+        XCTAssertEqual(LedgerText.clock(LedgerText.date("2026-12-25")!.addingTimeInterval(17 * 3600 + 300)), "17:05")
         XCTAssertEqual(Command.parse("桃園中正路冒出滾滾濃煙"), .incident("桃園中正路冒出滾滾濃煙"))
     }
 
