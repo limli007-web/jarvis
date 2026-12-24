@@ -1,7 +1,7 @@
 name: Build app
 on:
   push:
-    branches: [main, voice-battery-icon]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
