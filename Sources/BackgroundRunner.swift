@@ -47,7 +47,9 @@ final class BackgroundRunner {
            PowerPolicy.shouldUpdateWeather(mode, power, elapsed: weatherAge, moved: moved) {
             done.append(await WeatherAlertService.refresh(inBackground: true) ? "更新天氣" : "天氣連線失敗")
         }
-        record(source, start, done.isEmpty ? (power.isTight ? "為了省電略過" : "不需要檢查") : done.joined(separator: "、"))
+        // 沒做事的喚醒只花幾毫秒，除非是為了省電才略過，否則不記。
+        if done.isEmpty, !power.isTight { return }
+        record(source, start, done.isEmpty ? "為了省電略過" : done.joined(separator: "、"))
     }
 
     func record(_ source: String, _ start: Date, _ result: String) {

@@ -10,8 +10,8 @@ enum BackgroundMode: String, CaseIterable, Identifiable {
     var explanation: String {
         switch self {
         case .off: "關掉 app 後不做任何檢查。已排好的下雨提醒和鬧鐘仍會響。"
-        case .saver: "離開上次檢查地點約 1.5 公里才喚醒，不開 GPS 追蹤。平常建議用這個。"
-        case .active: "移動約 500 公尺就可能喚醒，提醒比較快，也比較耗電。開車、旅行時再用。"
+        case .saver: "離開上次檢查地點超過約 1.2 公里，且隔 5 分鐘以上才檢查。不持續開 GPS，平常建議用這個。"
+        case .active: "移動約 500 公尺、隔 3 分鐘就檢查，提醒比較快，也比較耗電。開車、旅行時再用。"
         }
     }
 }
