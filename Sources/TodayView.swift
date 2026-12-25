@@ -36,7 +36,7 @@ struct TodayView: View {
                                 Label {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(hazard.what).font(.headline)
-                                        Text("\(hazard.place)・\(DistanceText.format(hazard.location.distance(from: here)))・\(LedgerText.clock(hazard.time))").font(.subheadline)
+                                        Text("\(hazard.place)・\(hazard.sharedDistrict.map { "同在\($0)" } ?? DistanceText.format(hazard.location.distance(from: here)))・\(LedgerText.clock(hazard.time))").font(.subheadline)
                                     }
                                 } icon: {
                                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)

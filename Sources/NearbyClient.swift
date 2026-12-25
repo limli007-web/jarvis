@@ -9,7 +9,7 @@ enum NearbyClient {
         var items: [MKMapItem] = []
         var worked = false
         if let kind, !kind.categories.isEmpty || kind == .buildings {
-            let request = MKLocalPointsOfInterestRequest(center: center, radius: kind == .buildings ? 400 : 1500)
+            let request = MKLocalPointsOfInterestRequest(center: center, radius: kind == .buildings ? 800 : 1500)
             if !kind.categories.isEmpty { request.pointOfInterestFilter = MKPointOfInterestFilter(including: kind.categories) }
             if let found = try? await MKLocalSearch(request: request).start() { items = found.mapItems; worked = true }
         }
@@ -31,14 +31,19 @@ enum NearbyClient {
         }.filter { $0.distance <= 5000 && !County.names.contains(County.normalize($0.name)) }.sorted { $0.distance < $1.distance }.prefix(15))
     }
 
-    static func locate(address: String) async -> CLLocation? {
-        guard let request = MKGeocodingRequest(addressString: address) else { return nil }
-        request.preferredLocale = Locale(identifier: "zh_TW")
-        guard let item = try? await request.mapItems.first else { return nil }
-        #if DEBUG
-        print("LIVE raw \(address) => \(item.address?.fullAddress ?? "-") | \(item.name ?? "-")")
-        #endif
-        guard HazardRule.isPrecise((item.address?.fullAddress ?? "") + (item.name ?? ""), for: address) else { return nil }
-        return item.location
+    /// 消防局只公開到路名，用使用者附近的範圍搜尋；路名和行政區都對上才算。
+    static func locate(address: String, near center: CLLocationCoordinate2D) async -> CLLocation? {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = address
+        request.resultTypes = [.address, .pointOfInterest]
+        request.region = MKCoordinateRegion(center: center, latitudinalMeters: 12000, longitudinalMeters: 12000)
+        guard let items = try? await MKLocalSearch(request: request).start().mapItems else { return nil }
+        return items.first { HazardRule.isPrecise($0.address?.fullAddress ?? "", for: address) }?.location
+    }
+
+    /// 目前所在的行政區描述，用來判斷是否同一區。
+    static func area(at location: CLLocation) async -> String {
+        guard let item = try? await MKReverseGeocodingRequest(location: location)?.mapItems.first else { return "" }
+        return County.normalize(item.address?.fullAddress ?? "")
     }
 }

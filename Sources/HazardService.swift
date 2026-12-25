@@ -57,12 +57,20 @@ final class HazardService: NSObject {
         let list = county == nil ? [] : await IncidentClient.dispatches(county!).0
 
         var found: [Hazard] = []
+        var area: String?
         for item in list.filter({ HazardRule.isMajor($0, now: now) }).prefix(8) {
             let address = County.find(in: item.place) == nil ? (county ?? "") + item.place : item.place
-            if addresses[address] == nil { addresses[address] = await NearbyClient.locate(address: address) }
-            guard let spot = addresses[address], spot.distance(from: location) <= HazardRule.fireRadius else { continue }
+            if addresses[address] == nil { addresses[address] = await NearbyClient.locate(address: address, near: location.coordinate) }
+            var shared: String?
+            if addresses[address] == nil {
+                if area == nil { area = await NearbyClient.area(at: location) }
+                guard let district = HazardRule.district(in: address), area!.contains(district) else { continue }
+                shared = district
+            }
+            let spot = addresses[address] ?? location
+            guard spot.distance(from: location) <= HazardRule.fireRadius else { continue }
             found.append(Hazard(id: item.id, what: item.detail.isEmpty ? item.type : "\(item.type)（\(item.detail)）", place: address, time: item.time,
-                                latitude: spot.coordinate.latitude, longitude: spot.coordinate.longitude, source: "\(county ?? "")消防局"))
+                                latitude: spot.coordinate.latitude, longitude: spot.coordinate.longitude, source: "\(county ?? "")消防局", sharedDistrict: shared))
         }
         for event in (await roads ?? []) where HazardRule.isMajor(event, now: now) {
             guard let distance = event.distance(from: location.coordinate), distance <= HazardRule.roadRadius,
@@ -97,7 +105,7 @@ final class HazardService: NSObject {
     /// 目的地 800 公尺內有事故時，導航前先說。
     func warning(near spot: CLLocationCoordinate2D) -> Hazard? {
         let target = CLLocation(latitude: spot.latitude, longitude: spot.longitude)
-        return hazards.first { $0.location.distance(from: target) < 800 }
+        return hazards.first { $0.sharedDistrict == nil && $0.location.distance(from: target) < 800 }
     }
 
     #if DEBUG

@@ -478,6 +478,12 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(HazardRule.isPrecise("臺灣臺中市西區", for: "台中市西區民權路"))
         let hazard = Hazard(id: "a", what: "火災（工廠）", place: "台中市西區民權路", time: moment("2026-12-25 11:40"),
                             latitude: 24.16, longitude: 120.6736, source: "台中市消防局")
+        XCTAssertEqual(HazardRule.district(in: "彰化縣社頭鄉社斗路一段"), "社頭鄉")
+        XCTAssertNil(HazardRule.district(in: "彰化市永安街"))
+        XCTAssertFalse(HazardRule.isPrecise("404台灣臺中市北區民權路", for: "台中市西區民權路"))
+        var vague = hazard
+        vague.sharedDistrict = "西區"
+        XCTAssertTrue(vague.message(from: CLLocation(latitude: 24.1477, longitude: 120.6736)).contains("和你同在西區"))
         let text = hazard.message(from: CLLocation(latitude: 24.1477, longitude: 120.6736))
         XCTAssertTrue(text.contains("北方約 1.4 公里"), text)
         XCTAssertTrue(text.contains("避開"))
@@ -494,7 +500,7 @@ final class CoreTests: XCTestCase {
             let list = await IncidentClient.dispatches(county).0
             for item in list.prefix(3) {
                 let address = County.find(in: item.place) == nil ? county + item.place : item.place
-                let spot = await NearbyClient.locate(address: address)
+                let spot = await NearbyClient.locate(address: address, near: center)
                 print("LIVE geocode \(address) units \(item.units.count) \(item.type) ->", spot.map { "\($0.coordinate.latitude),\($0.coordinate.longitude)" } ?? "nil")
             }
             print("LIVE fires \(county)", list.filter(\.isFire).prefix(4).map { "\($0.type)/\($0.detail)/\($0.units.count)/\($0.state)" })
@@ -502,32 +508,16 @@ final class CoreTests: XCTestCase {
     }
 
     func testLiveGeocoders() async {
-        for (address, lat, lon) in [("台中市潭子區大德北路", 24.21, 120.71), ("彰化市永安街", 24.08, 120.54), ("桃園市桃園區南華街", 24.99, 121.31),
-                                    ("彰化縣社頭鄉社斗路一段", 23.90, 120.58), ("高雄市楠梓區朝仁路", 22.72, 120.33), ("台中市西區民權路", 24.14, 120.67)] {
-            for tail in ["1號", "50號", "100號"] {
-                do {
-                    let item = try await MKGeocodingRequest(addressString: address + tail)?.mapItems.first
-                    print("LIVE geo MK \(tail) \(address) => \(item?.address?.fullAddress ?? "none") \(item?.location.coordinate.latitude ?? 0),\(item?.location.coordinate.longitude ?? 0)")
-                } catch { print("LIVE geo MK \(tail) \(address) error \((error as NSError).domain) \((error as NSError).code)") }
-            }
-            do {
-                let mark = try await CLGeocoder().geocodeAddressString(address, in: nil, preferredLocale: Locale(identifier: "zh_TW")).first
-                print("LIVE geo CL \(address) => \(mark?.name ?? "-") \(mark?.thoroughfare ?? "-") \(mark?.location?.coordinate.latitude ?? 0),\(mark?.location?.coordinate.longitude ?? 0)")
-            } catch { print("LIVE geo CL \(address) error \((error as NSError).code)") }
-            let request = MKLocalSearch.Request()
-            request.naturalLanguageQuery = address
-            request.resultTypes = [.address, .pointOfInterest]
-            request.region = MKCoordinateRegion(center: .init(latitude: lat, longitude: lon), latitudinalMeters: 15000, longitudinalMeters: 15000)
-            let found = try? await MKLocalSearch(request: request).start().mapItems
-            print("LIVE geo LS \(address) => \(found?.count ?? -1)", (found ?? []).prefix(2).map { "\($0.name ?? "-")|\($0.address?.fullAddress ?? "-")|\($0.location.coordinate.latitude),\($0.location.coordinate.longitude)" })
-            var parts = URLComponents(string: "https://nominatim.openstreetmap.org/search")!
-            parts.queryItems = [.init(name: "q", value: address.replacingOccurrences(of: "[一二三四五六七八九]段", with: "", options: .regularExpression)), .init(name: "format", value: "jsonv2"), .init(name: "limit", value: "1"), .init(name: "accept-language", value: "zh-TW")]
-            var web = URLRequest(url: parts.url!)
-            web.setValue("JarvisPersonalButler/0.8 (personal use)", forHTTPHeaderField: "User-Agent")
-            let data = (try? await URLSession.shared.data(for: web).0) ?? Data()
-            print("LIVE geo OSM \(address) =>", String(decoding: data.prefix(420), as: UTF8.self))
-            try? await Task.sleep(for: .seconds(1.2))
+        for (address, lat, lon) in [("台中市潭子區大德北路", 24.21, 120.70), ("彰化市永安街", 24.08, 120.54), ("桃園市桃園區南華街", 24.99, 121.31),
+                                    ("高雄市楠梓區朝仁路", 22.72, 120.33), ("台中市西區民權路", 24.14, 120.67), ("台中市北屯區崇德路", 24.17, 120.68)] {
+            let center = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+            let spot = await NearbyClient.locate(address: address, near: center)
+            print("LIVE geo \(address) =>", spot.map { "\($0.coordinate.latitude),\($0.coordinate.longitude)" } ?? "nil",
+                  "| area", await NearbyClient.area(at: CLLocation(latitude: lat, longitude: lon)))
         }
+        await HazardService.shared.check(at: CLLocation(latitude: 24.2111, longitude: 120.7069), isLive: true)
+        let hazards = await HazardService.shared.hazards
+        print("LIVE hazards", hazards.map { $0.message(from: CLLocation(latitude: 24.2111, longitude: 120.7069)) })
     }
 
     func testLivePostCheck() async throws {

@@ -10,11 +10,16 @@ struct Hazard: Identifiable, Equatable {
     let latitude: Double
     let longitude: Double
     let source: String
+    /// 對不到路名、只知道和主人同一個行政區時，寫行政區名；這時座標不可用。
+    var sharedDistrict: String?
 
     var location: CLLocation { CLLocation(latitude: latitude, longitude: longitude) }
 
     /// 只陳述公開資料寫的事，再建議避開；不預測影響範圍。
     func message(from here: CLLocation, isLive: Bool = true) -> String {
+        if let sharedDistrict {
+            return "主人，\(place)有\(what)，\(isLive ? "和你同在" : "和你上次位置同在")\(sharedDistrict)，確切距離不明。\(source) \(LedgerText.clock(time)) 通報，請先避開這一帶。"
+        }
         let meters = location.distance(from: here)
         let side = meters < 200 ? "很靠近你的位置" : "在你\(isLive ? "" : "上次位置的")\(Self.direction(from: here.coordinate, to: location.coordinate))約 \(DistanceText.format(meters))"
         return "主人，\(place)有\(what)，\(side)。\(source) \(LedgerText.clock(time)) 通報，請先避開這一帶。"
@@ -57,7 +62,13 @@ enum HazardRule {
     /// 地址只對到行政區中心時，距離會差好幾公里；要對到同一條路才採用。
     static func isPrecise(_ found: String, for place: String) -> Bool {
         guard let road = road(in: place) else { return false }
-        return County.normalize(found).contains(road)
+        let found = County.normalize(found)
+        return found.contains(road) && (district(in: place).map(found.contains) ?? true)
+    }
+
+    static func district(in place: String) -> String? {
+        let rest = County.normalize(place).replacingOccurrences(of: "^.{2}[市縣]", with: "", options: .regularExpression)
+        return TextTools.matches("^(\\p{Han}{1,3}?[區鄉鎮市])(?=.{2,}|$)", in: rest).first?[1]
     }
 
     /// 去掉縣市、鄉鎮區、村里後的第一個路名。

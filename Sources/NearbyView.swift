@@ -63,7 +63,7 @@ struct NearbyView: View {
             ForEach(places) { place in
                 Marker(place.name, coordinate: place.coordinate).tint(Color.accentColor)
             }
-            ForEach(hazards.hazards) { hazard in
+            ForEach(hazards.hazards.filter { $0.sharedDistrict == nil }) { hazard in
                 Marker(hazard.what, systemImage: "exclamationmark.triangle.fill", coordinate: hazard.location.coordinate).tint(Color.red)
             }
         }
