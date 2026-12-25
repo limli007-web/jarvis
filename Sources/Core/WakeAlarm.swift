@@ -8,7 +8,12 @@ struct WakeAlarm: Equatable {
 
     /// registered 是系統已登記的時間，picked 是設定頁選擇器的時間，單位都是當天第幾分鐘。
     init(isRegistered: Bool, registered: Int?, picked: Int) {
-        time = isRegistered ? ClockText.format(picked) : "未開啟"
-        pending = nil
+        guard isRegistered, let registered else {
+            time = isRegistered ? "已開啟" : "未開啟"
+            pending = nil
+            return
+        }
+        time = ClockText.format(registered)
+        pending = registered == picked ? nil : ClockText.format(picked)
     }
 }

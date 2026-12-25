@@ -55,7 +55,16 @@ struct TodayView: View {
                         LabeledContent {
                             Text(wakeAlarm.time)
                         } label: {
-                            Label("起床鬧鐘", systemImage: "alarm.fill")
+                            Label {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("起床鬧鐘")
+                                    if let pending = wakeAlarm.pending {
+                                        Text("已改成 \(pending)，尚未套用").font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                }
+                            } icon: {
+                                Image(systemName: "alarm.fill")
+                            }
                         }
                     }
                     .foregroundStyle(.primary)

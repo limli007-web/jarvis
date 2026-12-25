@@ -28,7 +28,8 @@ struct SettingsView: View {
                         }
                     }
                     if alarms.dailyIsRegistered {
-                        Label("系統已登記", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Label("系統已登記 \(alarms.dailyMinutes.map(ClockText.format) ?? "")", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
                         Button("關閉鬧鐘", role: .destructive) {
                             perform("鬧鐘已關閉") { try alarms.cancelDaily() }
                         }
