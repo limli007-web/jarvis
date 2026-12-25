@@ -5,6 +5,7 @@ enum Command: Equatable {
     case remember(String), listMemories, briefing, weather, chat(String)
     case expense(SpokenExpense), expenseUnclear, spending, bills
     case incident(String), schedule(Int), reminder(String), openApp(String), shortcut(String), reply(String)
+    case threads(String), verify(String)
 
     static func parse(_ raw: String) -> Command {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -24,11 +25,16 @@ enum Command: Equatable {
             let message = text.dropFirst(prefix.count).trimmingCharacters(in: CharacterSet(charactersIn: "，,：:。 \n"))
             if message.count >= 2 { return .reply(message) }
         }
+        for prefix in ["幫我查證", "查證"] where text.hasPrefix(prefix) {
+            let post = text.dropFirst(prefix.count).trimmingCharacters(in: CharacterSet(charactersIn: "，,：:。 \n"))
+            return .verify(post.count >= 6 ? post : "")
+        }
         if text.contains("提醒我") { return .reminder(text) }
         if text.hasPrefix("打開") || text.hasPrefix("開啟") { return .openApp(String(text.dropFirst(2))) }
         if ["行程", "行事曆"].contains(where: text.contains), text.count <= 16 {
             return .schedule(text.contains("後天") ? 2 : text.contains("明天") ? 1 : 0)
         }
+        if let topic = ThreadsSearch.topic(in: text) { return .threads(topic) }
         if IncidentQuery.isIncident(text) { return .incident(text) }
         if ["卡費", "信用卡帳單"].contains(where: text.contains), text.count <= 20 { return .bills }
         if ["花了多少", "花多少", "本月支出", "這個月支出", "這個月開銷", "本月開銷"].contains(where: text.contains),

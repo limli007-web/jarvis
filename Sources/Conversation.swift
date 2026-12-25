@@ -98,6 +98,12 @@ final class Conversation {
         case .incident(let text):
             messages.append(ChatMessage(fromUser: false, text: "我馬上查消防出勤、警廣路況和新聞。有立即危險請先打 119 或 110。"))
             Router.shared.incident = IncidentRequest(text: text)
+        case .threads(let topic):
+            messages.append(ChatMessage(fromUser: false, text: "幫你在 Threads 搜尋「\(topic)」。上面是網友消息，看到重要的可以截圖，再回來按「查證貼文」。"))
+            if await !UIApplication.shared.open(ThreadsSearch.url(topic)) { reply("打不開 Threads，請再試一次。") }
+        case .verify(let post):
+            messages.append(ChatMessage(fromUser: false, text: post.isEmpty ? "請選擇貼文截圖，或貼上文字。" : "我來比對新聞和官方資料。"))
+            Router.shared.postCheck = PostCheckRequest(text: post)
         case .schedule(let days):
             HabitStore.shared.learn { $0.used("schedule", at: Date()) }
             if !PersonalData.canReadCalendar { _ = await PersonalData.requestCalendar() }

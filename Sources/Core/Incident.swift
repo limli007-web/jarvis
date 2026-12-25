@@ -214,6 +214,8 @@ struct IncidentQuery: Equatable {
             : Self.traffic.contains(where: text.contains) ? .traffic : .other
     }
 
+    static func mentions(_ text: String) -> Bool { (fire + traffic + other).contains(where: text.contains) }
+
     /// 「火災險怎麼買」這類一般問題不算事故。
     static func isIncident(_ text: String) -> Bool {
         guard text.count <= 40 else { return false }
@@ -237,7 +239,8 @@ struct IncidentQuery: Equatable {
         case .traffic: ["車禍", "事故", "撞", "翻車", "封閉", "回堵"]
         case .other: ["事故", "意外", "火警", "火災", "爆炸", "停電", "淹水", "撞", "傷", "地震", "外洩"]
         }
-        return words.contains(where: title.contains) && !title.contains("火鍋") && !title.contains("煙火")
+        return words.contains(where: title.contains) 
+            && !["火鍋", "煙火", "演練", "演習", "模擬", "宣導"].contains(where: title.contains)
     }
 
     func searchURL(county: String) -> URL {

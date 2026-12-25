@@ -68,7 +68,7 @@ struct LinkedApp {
         (["LINE", "賴"], "line://"), (["Instagram", "IG"], "instagram://app"), (["Facebook", "臉書", "FB"], "fb://"),
         (["Messenger"], "fb-messenger://"), (["YouTube"], "youtube://"), (["Spotify"], "spotify://"),
         (["Google 地圖", "Google地圖", "Google Maps"], "comgooglemaps://"), (["Gmail"], "googlegmail://"),
-        (["WhatsApp"], "whatsapp://"), (["Telegram"], "tg://"), (["Threads"], "barcelona://"), (["Netflix"], "nflx://"),
+        (["WhatsApp"], "whatsapp://"), (["Telegram"], "tg://"), (["Threads", "Thread", "脆"], "barcelona://"), (["Netflix"], "nflx://"),
         (["Waze"], "waze://"), (["地圖"], "maps://"), (["訊息", "簡訊"], "sms:"), (["郵件"], "message://"),
         (["Claude", "克勞德"], "claude://"), (["捷徑"], "shortcuts://"),
     ].map { LinkedApp(names: $0.0, url: URL(string: $0.1)!) }

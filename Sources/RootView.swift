@@ -19,6 +19,7 @@ struct RootView: View {
         }
         .statusBarHidden(showsEntry)
         .sheet(item: $router.incident) { IncidentView(request: $0) }
+        .sheet(item: $router.postCheck) { PostCheckView(request: $0) }
         #if DEBUG
         .sheet(isPresented: .constant(UserDefaults.standard.string(forKey: "openPage") == "permissions")) {
             NavigationStack { PermissionView() }
@@ -47,6 +48,9 @@ struct RootView: View {
             BatteryMonitor.shared.start()
             Task { await alarms.updateOldAlarmText() }
             Task { if VoiceChoice.current != .system { await NaturalVoice.shared.prepare() } }
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "quiet") { return }
+            #endif
             Task {
                 await WeatherPlace.askPermissionIfNeeded()
                 if WeatherAlertService.isOn { _ = await WeatherAlertService.requestPermission() }
@@ -59,6 +63,7 @@ struct RootView: View {
             let options = UserDefaults.standard
             if let tab = options.string(forKey: "startTab").flatMap(AppTab.init) { router.tab = tab }
             if let text = options.string(forKey: "incident") { showsEntry = false; router.incident = IncidentRequest(text: text) }
+            if let text = options.string(forKey: "post") { showsEntry = false; router.postCheck = PostCheckRequest(text: text) }
             if options.bool(forKey: "autoBriefing") { router.request(.briefing) }
         }
         #endif

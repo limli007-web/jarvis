@@ -43,7 +43,7 @@ enum IncidentClient {
         return report
     }
 
-    private static func dispatches(_ county: String) async -> ([Dispatch], IncidentReport.Status) {
+    static func dispatches(_ county: String) async -> ([Dispatch], IncidentReport.Status) {
         guard let source = FireSource.named(county), source.isReadable else { return ([], .linkOnly) }
         guard let data = try? await NewsClient.data(source.url) else { return ([], .failed) }
         let html = String(decoding: data, as: UTF8.self)

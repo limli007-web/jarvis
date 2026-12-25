@@ -38,7 +38,7 @@ struct ChatView: View {
     private var hints: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("按麥克風說話，停頓後會自動送出。").font(.headline)
-            Text("「記住，我對花生過敏」\n「你記得什麼？」\n「今天天氣如何？」\n「播報今天的新聞」\n「記帳，午餐 120 元」\n「這個月花了多少？」\n「提醒我明天下午三點打給媽媽」\n「附近冒濃煙，發生什麼事？」")
+            Text("「記住，我對花生過敏」\n「你記得什麼？」\n「今天天氣如何？」\n「播報今天的新聞」\n「記帳，午餐 120 元」\n「這個月花了多少？」\n「提醒我明天下午三點打給媽媽」\n「附近冒濃煙，發生什麼事？」\n「Threads 上桃園火災」\n「查證貼文」")
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

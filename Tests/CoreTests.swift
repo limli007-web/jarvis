@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import Jarvis
 
@@ -362,6 +363,86 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Command.parse("執行捷徑 回家模式"), .shortcut("回家模式"))
         XCTAssertEqual(Command.parse("明天有什麼行程"), .schedule(1))
         XCTAssertEqual(Command.parse("幫我回覆：明天可以吃飯嗎"), .reply("明天可以吃飯嗎"))
+    }
+
+    func testThreadsCommands() {
+        XCTAssertEqual(Command.parse("Threads 上桃園火災"), .threads("桃園火災"))
+        XCTAssertEqual(Command.parse("幫我在脆上搜尋台北停電"), .threads("台北停電"))
+        XCTAssertEqual(Command.parse("搜尋 thread 花蓮地震的貼文"), .threads("花蓮地震"))
+        XCTAssertEqual(Command.parse("讀取 Threads 上面的即時新聞"), .threads("即時新聞"))
+        XCTAssertEqual(Command.parse("脆皮烤雞怎麼做"), .chat("脆皮烤雞怎麼做"))
+        XCTAssertEqual(Command.parse("Threads 是什麼"), .chat("Threads 是什麼"))
+        XCTAssertEqual(Command.parse("打開 Threads"), .openApp(" Threads"))
+        XCTAssertEqual(Command.parse("查證貼文"), .verify(""))
+        let url = ThreadsSearch.url("桃園火災&x=1")
+        XCTAssertEqual(url.host(), "www.threads.com")
+        XCTAssertEqual(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value, "桃園火災&x=1")
+    }
+
+    func testReadsScreenshotLines() {
+        let now = moment("2026-12-25 12:00")
+        let post = Post(lines: ["10:21", "Threads", "some.user_1 3天", "翻譯", "桃園南門市場失火了", "消防車好多台", "2,063", "29"], now: now)
+        XCTAssertEqual(post.text, "桃園南門市場失火了\n消防車好多台")
+        XCTAssertTrue(post.isOld)
+        XCTAssertFalse(Post(lines: ["user 5分鐘", "台中西屯冒濃煙"], now: now).isOld)
+        XCTAssertTrue(Post(lines: ["abc 2026-12-1", "台中西屯冒濃煙"], now: now).isOld)
+        XCTAssertNil(Post(lines: ["台中西屯冒濃煙"], now: now).age)
+        XCTAssertTrue(Post("https://www.threads.com/@a/post/b").isOnlyLink)
+        XCTAssertEqual(post.accept("桃園 南門市場 爆炸"), ["桃園", "南門市場"])
+        XCTAssertNil(post.accept("爆炸 三十人"))
+        XCTAssertTrue(post.fallbackKeywords.contains { $0.contains("桃園") })
+    }
+
+    func testTellsApartEventsInTheSameCounty() {
+        let post = Post("臺南柳營工廠突然冒出濃煙，現場傳出爆炸聲")
+        XCTAssertEqual(post.district, "柳營")
+        XCTAssertNil(Post("台中冒濃煙").district)
+        XCTAssertNil(Post("台北今天停電").district)
+        XCTAssertNil(Post("柳營工廠失火").district)
+        let same = item("影／現場傳出爆炸聲 台南柳營工廠大火", "", outlet: "udn")
+        let copy = item("影／現場傳出爆炸聲 台南柳營工廠大火 | udn", "", outlet: "LINE TODAY")
+        let another = item("台南分租套房傳爆炸聲 9人送醫", "", outlet: "TVBS")
+        let found = PostCheck.matching([same, copy, another], keywords: ["台南", "柳營", "爆炸聲"], district: post.district)
+        XCTAssertEqual(PostCheck.withoutReprints(found), [same])
+        XCTAssertFalse(IncidentQuery("台中冒濃煙").isRelevant("台中消防跨大隊模擬工廠火災"))
+    }
+
+    func testPostCheckNeverVouches() {
+        let now = moment("2026-12-25 12:00")
+        let words = ["桃園", "南門市場", "火警"]
+        let good = item("快訊／桃園南門市場火警 濃煙竄天", "", outlet: "中央社")
+        let other = item("桃園市長出席耶誕活動", "", outlet: "自由時報")
+        let rumor = item("【查核】網傳桃園南門市場火警影片是舊影片", "", outlet: "台灣事實查核中心")
+        XCTAssertEqual(PostCheck.matching([good, other, rumor], keywords: words).count, 2)
+        XCTAssertTrue(PostCheck.isFactCheck(rumor))
+        XCTAssertFalse(PostCheck.isFactCheck(good))
+        var check = PostCheck(post: Post("桃園南門市場失火"))
+        check.newsWorked = true
+        XCTAssertTrue(check.sentence().contains("不代表是假的"))
+        check.news = [good]
+        XCTAssertTrue(check.sentence().contains("還沒有證實"))
+        XCTAssertEqual(check.headline, "只有一種來源提到類似內容")
+        check.factChecks = [rumor]
+        XCTAssertTrue(check.headline.contains("查核"))
+        let list = [Dispatch(time: moment("2026-12-25 11:30"), type: "火災", detail: "", place: "桃園市桃園區南門市場", units: [], state: ""),
+                    Dispatch(time: moment("2026-12-25 11:40"), type: "火災", detail: "", place: "桃園市中壢區環北路", units: [], state: "")]
+        XCTAssertEqual(PostCheck.nearby(list, post: Post("桃園南門市場失火"), now: now).map(\.place), ["桃園市桃園區南門市場"])
+        XCTAssertTrue(PostCheck.nearby(list, post: Post(lines: ["a 3天", "桃園南門市場失火"], now: now), now: now).isEmpty)
+    }
+
+    func testLivePostCheck() async throws {
+        let lines = ["threads_user 2小時", "台南柳營工廠突然冒出濃煙", "現場傳出爆炸聲，好多消防車"]
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 420)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 900, height: 420))
+            for (index, line) in lines.enumerated() {
+                (line as NSString).draw(at: CGPoint(x: 40, y: 60 + index * 100), withAttributes: [.font: UIFont.systemFont(ofSize: 44)])
+            }
+        }
+        do { print("LIVE ocr:", Post(lines: try await PostChecker.read(image.pngData()!))) } catch { print("LIVE ocr error", error) }
+        let check = await PostChecker.check(Post(lines: lines))
+        print("LIVE post keywords", check.keywords, "news", check.news.map { "\($0.outlet):\($0.title)" }, "checks", check.factChecks.map(\.title), "fire", check.fire as Any)
+        print("LIVE post says:", check.sentence())
     }
 
     func testLiveIncident() async {
