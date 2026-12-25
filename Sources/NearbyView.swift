@@ -24,40 +24,12 @@ struct NearbyView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack {
-                            ForEach(PlaceKind.all, id: \.name) { kind in
-                                Button(kind.name) { search(kind.name) }
-                                    .buttonStyle(.bordered)
-                                    .tint(kind.name == words ? .accentColor : .secondary)
-                            }
-                        }
-                    }
-                    TextField("或輸入店名、類型", text: $typed).submitLabel(.search).onSubmit { if !typed.isEmpty { search(typed) } }
-                    Picker("導航使用", selection: $app) { ForEach(MapApp.allCases) { Text($0.rawValue).tag($0) } }
-                }
+                chooser
 
                 if !problem.isEmpty { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.secondary) }
                 if isLoading { ProgressView("正在搜尋\(words)").frame(maxWidth: .infinity) }
 
-                if !places.isEmpty {
-                    Map(position: $camera) {
-                        UserAnnotation()
-                        ForEach(places) { Marker($0.name, coordinate: $0.coordinate).tint(.accentColor) }
-                        ForEach(hazards.hazards) { Marker($0.what, systemImage: "exclamationmark.triangle.fill", coordinate: $0.location.coordinate).tint(.red) }
-                    }
-                    .frame(height: 230)
-                    .listRowInsets(EdgeInsets())
-
-                    Section {
-                        ForEach(places) { row($0) }
-                    } header: {
-                        Text("由近到遠")
-                    } footer: {
-                        Text("直線距離，資料來自 Apple 地圖。這裡沒有評價、營業時間和剩餘車位，請按「Google 地圖」查看。")
-                    }
-                }
+                if !places.isEmpty { map; list }
                 if !words.isEmpty, !isLoading {
                     Button("在 Google 地圖搜尋「\(words)」", systemImage: "arrow.up.right.square") { openURL(MapApp.google.search(words + " 附近")) }
                 }
@@ -67,6 +39,46 @@ struct NearbyView: View {
             .toolbar { Button("完成") { dismiss() } }
         }
         .task { search(request.words, speak: true) }
+    }
+
+    private var chooser: some View {
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack { ForEach(PlaceKind.all, id: \.name) { chip($0.name) } }
+            }
+            TextField("或輸入店名、類型", text: $typed).submitLabel(.search).onSubmit { if !typed.isEmpty { search(typed) } }
+            Picker("導航使用", selection: $app) { ForEach(MapApp.allCases) { Text($0.rawValue).tag($0) } }
+        }
+    }
+
+    private func chip(_ name: String) -> some View {
+        Button(name) { search(name) }
+            .buttonStyle(.bordered)
+            .tint(name == words ? Color.accentColor : Color.secondary)
+    }
+
+    private var map: some View {
+        Map(position: $camera) {
+            UserAnnotation()
+            ForEach(places) { place in
+                Marker(place.name, coordinate: place.coordinate).tint(Color.accentColor)
+            }
+            ForEach(hazards.hazards) { hazard in
+                Marker(hazard.what, systemImage: "exclamationmark.triangle.fill", coordinate: hazard.location.coordinate).tint(Color.red)
+            }
+        }
+        .frame(height: 230)
+        .listRowInsets(EdgeInsets())
+    }
+
+    private var list: some View {
+        Section {
+            ForEach(places) { row($0) }
+        } header: {
+            Text("由近到遠")
+        } footer: {
+            Text("直線距離，資料來自 Apple 地圖。這裡沒有評價、營業時間和剩餘車位，請按「Google 地圖」查看。")
+        }
     }
 
     private func row(_ place: Place) -> some View {
