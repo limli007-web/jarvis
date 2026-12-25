@@ -13,6 +13,15 @@ enum TextTools {
         a.isEmpty ? 0 : Double(a.intersection(b).count) / Double(a.count)
     }
 
+    /// 每個子句至少一半用字（相鄰兩字）要出現在原文，避免整句被憑空加進來。
+    /// 只比對用字，看不出語意被改寫，例如把「否認」寫成「承認」。
+    static func isGrounded(_ summary: String, in source: String) -> Bool {
+        let known = bigrams(source)
+        return summary.components(separatedBy: CharacterSet(charactersIn: "，。！？；：、,!?;\n"))
+            .map(bigrams)
+            .allSatisfy { $0.count < 4 || containment($0, in: known) >= 0.5 }
+    }
+
     /// 每個符合處回傳 [整段, 群組1, 群組2…]。
     static func matches(_ pattern: String, in text: String) -> [[String]] {
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
