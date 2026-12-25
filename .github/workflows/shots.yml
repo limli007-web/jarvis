@@ -3,12 +3,15 @@ on: {push: {branches: [background]}}
 permissions: {contents: read}
 jobs:
   s:
-    runs-on: xcode-27
+    strategy: {fail-fast: false, matrix: {os: [macos-26, xcode-27]}}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - run: |
           set -o pipefail
+          if [ "${{ matrix.os }}" = macos-26 ]; then sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; fi
+          xcodebuild -version; xcodebuild -showsdks | grep -i iphone
           brew install xcodegen >/dev/null; mkdir VoiceModel; xcodegen generate
           U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print(next(d['udid'] for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if 'Pro Max' in d['name']))")
           xcodebuild test -project Jarvis.xcodeproj -scheme Jarvis -destination "id=$U" -derivedDataPath build -testLanguage zh-Hant -testRegion TW > b.log 2>&1 || { grep -E "error:|LIVE" b.log | sort -u; exit 1; }
