@@ -89,6 +89,32 @@ struct HandOverIntent: AppIntent {
     }
 }
 
+struct FindNearbyIntent: AppIntent {
+    static let title: LocalizedStringResource = "找附近地點"
+    static let openAppWhenRun = true
+
+    @Parameter(title: "找什麼", default: "停車場")
+    var words: String
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        Router.shared.nearby = NearbyRequest(words: words)
+        return .result()
+    }
+}
+
+/// 給「捷徑」自動化使用，例如連上車用藍牙時檢查。
+struct CheckHazardsIntent: AppIntent {
+    static let title: LocalizedStringResource = "檢查附近事故"
+    static let description = IntentDescription("附近有重大火災或車禍時，通知你避開。")
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        await HazardService.shared.check(inBackground: true)
+        return .result()
+    }
+}
+
 /// 可放進分享選單：把截圖或文字直接送去查證。
 struct CheckPostIntent: AppIntent {
     static let title: LocalizedStringResource = "查證貼文"
@@ -133,6 +159,12 @@ struct ButlerShortcuts: AppShortcutsProvider {
         AppShortcut(intent: NearbyIncidentIntent(),
                     phrases: ["問\(.applicationName)附近發生什麼事"],
                     shortTitle: "附近發生什麼事", systemImageName: "exclamationmark.triangle.fill")
+        AppShortcut(intent: FindNearbyIntent(),
+                    phrases: ["用\(.applicationName)找附近地點"],
+                    shortTitle: "找附近地點", systemImageName: "map.fill")
+        AppShortcut(intent: CheckHazardsIntent(),
+                    phrases: ["用\(.applicationName)檢查附近事故"],
+                    shortTitle: "檢查附近事故", systemImageName: "location.fill.viewfinder")
         AppShortcut(intent: CheckPostIntent(),
                     phrases: ["用\(.applicationName)查證貼文"],
                     shortTitle: "查證貼文", systemImageName: "checkmark.shield.fill")

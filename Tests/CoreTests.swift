@@ -1,3 +1,5 @@
+import CoreLocation
+import MapKit
 import UIKit
 import XCTest
 @testable import Jarvis
@@ -428,6 +430,94 @@ final class CoreTests: XCTestCase {
                     Dispatch(time: moment("2026-12-25 11:40"), type: "火災", detail: "", place: "桃園市中壢區環北路", units: [], state: "")]
         XCTAssertEqual(PostCheck.nearby(list, post: Post("桃園南門市場失火"), now: now).map(\.place), ["桃園市桃園區南門市場"])
         XCTAssertTrue(PostCheck.nearby(list, post: Post(lines: ["a 3天", "桃園南門市場失火"], now: now), now: now).isEmpty)
+    }
+
+    func testPlaceCommands() {
+        XCTAssertEqual(Command.parse("附近的停車場"), .place(.nearby("停車場", nil)))
+        XCTAssertEqual(Command.parse("附近有什麼好吃的餐廳？"), .place(.nearby("餐廳", nil)))
+        XCTAssertEqual(Command.parse("幫我找咖啡廳"), .place(.nearby("咖啡廳", nil)))
+        XCTAssertEqual(Command.parse("附近有什麼建築物"), .place(.nearby("附近建築物", nil)))
+        XCTAssertEqual(Command.parse("附近的書店"), .place(.nearby("書店", nil)))
+        XCTAssertEqual(Command.parse("用 Google 地圖找寵物店"), .place(.nearby("寵物店", .google)))
+        XCTAssertEqual(Command.parse("導航到台中車站"), .place(.navigate("台中車站", nil)))
+        XCTAssertEqual(Command.parse("用蘋果地圖導航到高雄巨蛋"), .place(.navigate("高雄巨蛋", .apple)))
+        XCTAssertEqual(Command.parse("打開 Google 地圖"), .openApp(" Google 地圖"))
+        XCTAssertEqual(Command.parse("附近發生什麼事"), .incident("附近發生什麼事"))
+        XCTAssertEqual(Command.parse("附近加油站失火了"), .incident("附近加油站失火了"))
+        XCTAssertEqual(Command.parse("咖啡怎麼泡"), .chat("咖啡怎麼泡"))
+        XCTAssertEqual(MapApp.google.directions(to: "24.1,120.6").absoluteString, "https://www.google.com/maps/dir/?api=1&destination=24.1,120.6")
+    }
+
+    func testOnlyMajorHazardsCount() throws {
+        let now = moment("2026-12-25 12:00")
+        func fire(_ detail: String, _ units: [String], time: String = "2026-12-25 11:40", state: String = "已出動", type: String = "火災") -> Bool {
+            HazardRule.isMajor(Dispatch(time: moment(time), type: type, detail: detail, place: "台中市西區民權路", units: units, state: state), now: now)
+        }
+        XCTAssertTrue(fire("工廠", ["甲"]))
+        XCTAssertTrue(fire("其他", ["甲", "乙"]))
+        XCTAssertFalse(fire("其他", ["甲"]))
+        XCTAssertFalse(fire("雜草", ["甲", "乙"]))
+        XCTAssertFalse(fire("誤(謊)報", ["甲", "乙"]))
+        XCTAssertTrue(fire("公用氣體及油類管路災害", ["甲"], type: "災害搶救"))
+        XCTAssertFalse(fire("工廠", ["甲"], time: "2026-12-25 09:00"))
+        XCTAssertFalse(fire("工廠", ["甲"], state: "返隊中"))
+        XCTAssertFalse(fire("急病", ["甲", "乙"], type: "緊急救護"))
+        func road(_ comment: String) throws -> Bool {
+            let json = "{\"UID\":\"1\",\"roadtype\":\"事故\",\"comment\":\"\(comment)\",\"happendate\":\"2026-12-25\",\"happentime\":\"11:50:00\"}"
+            return HazardRule.isMajor(try JSONDecoder().decode(RoadEvent.self, from: Data(json.utf8)), now: now)
+        }
+        XCTAssertTrue(try road("國道一號三車追撞，占用內側車道"))
+        XCTAssertFalse(try road("追撞事故已排除"))
+        XCTAssertFalse(try road("車多回堵"))
+        for (place, name) in [("台中市潭子區大德北路", "大德北路"), ("彰化市永安街", "永安街"), ("彰化縣社頭鄉社斗路一段", "社斗路"),
+                              ("台中市大里區大里路", "大里路"), ("台北市中正區市民大道三段", "市民大道"), ("桃園市桃園區南華街", "南華街"), ("南投縣草屯鎮碧山里碧山南路", "碧山南路")] {
+            XCTAssertEqual(HazardRule.road(in: place), name)
+        }
+        XCTAssertNil(HazardRule.road(in: "南投縣仁愛鄉"))
+        XCTAssertTrue(HazardRule.isPrecise("403臺灣臺中市西區民權路", for: "台中市西區民權路"))
+        XCTAssertFalse(HazardRule.isPrecise("臺灣臺中市西區", for: "台中市西區民權路"))
+        let hazard = Hazard(id: "a", what: "火災（工廠）", place: "台中市西區民權路", time: moment("2026-12-25 11:40"),
+                            latitude: 24.16, longitude: 120.6736, source: "台中市消防局")
+        XCTAssertEqual(HazardRule.district(in: "彰化縣社頭鄉社斗路一段"), "社頭鄉")
+        XCTAssertNil(HazardRule.district(in: "彰化市永安街"))
+        XCTAssertFalse(HazardRule.isPrecise("404台灣臺中市北區民權路", for: "台中市西區民權路"))
+        var vague = hazard
+        vague.sharedDistrict = "西區"
+        XCTAssertTrue(vague.message(from: CLLocation(latitude: 24.1477, longitude: 120.6736)).contains("和你同在西區"))
+        let text = hazard.message(from: CLLocation(latitude: 24.1477, longitude: 120.6736))
+        XCTAssertTrue(text.contains("北方約 1.4 公里"), text)
+        XCTAssertTrue(text.contains("避開"))
+        XCTAssertEqual(Hazard.direction(from: .init(latitude: 24, longitude: 120), to: .init(latitude: 23.9, longitude: 119.9)), "西南方")
+    }
+
+    func testLiveNearby() async {
+        let center = CLLocationCoordinate2D(latitude: 24.1477, longitude: 120.6736)
+        for word in ["停車場", "咖啡廳", "餐廳", "便利商店", "附近建築物", "書店"] {
+            let found = await NearbyClient.search(word, around: center)
+            print("LIVE nearby \(word) \(found?.count ?? -1)", (found ?? []).prefix(3).map { "\($0.name)|\($0.address)|\(Int($0.distance))m" })
+        }
+        for county in ["台中市", "彰化縣", "南投縣"] {
+            let list = await IncidentClient.dispatches(county).0
+            for item in list.prefix(3) {
+                let address = County.find(in: item.place) == nil ? county + item.place : item.place
+                let spot = await NearbyClient.locate(address: address, near: center)
+                print("LIVE geocode \(address) units \(item.units.count) \(item.type) ->", spot.map { "\($0.coordinate.latitude),\($0.coordinate.longitude)" } ?? "nil")
+            }
+            print("LIVE fires \(county)", list.filter(\.isFire).prefix(4).map { "\($0.type)/\($0.detail)/\($0.units.count)/\($0.state)" })
+        }
+    }
+
+    func testLiveGeocoders() async {
+        for (address, lat, lon) in [("台中市潭子區大德北路", 24.21, 120.70), ("彰化市永安街", 24.08, 120.54), ("桃園市桃園區南華街", 24.99, 121.31),
+                                    ("高雄市楠梓區朝仁路", 22.72, 120.33), ("台中市西區民權路", 24.14, 120.67), ("台中市北屯區崇德路", 24.17, 120.68)] {
+            let center = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+            let spot = await NearbyClient.locate(address: address, near: center)
+            print("LIVE geo \(address) =>", spot.map { "\($0.coordinate.latitude),\($0.coordinate.longitude)" } ?? "nil",
+                  "| area", await NearbyClient.area(at: CLLocation(latitude: lat, longitude: lon)))
+        }
+        await HazardService.shared.check(at: CLLocation(latitude: 24.2111, longitude: 120.7069), isLive: true)
+        let hazards = await HazardService.shared.hazards
+        print("LIVE hazards", hazards.map { $0.message(from: CLLocation(latitude: 24.2111, longitude: 120.7069)) })
     }
 
     func testLivePostCheck() async throws {

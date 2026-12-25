@@ -10,8 +10,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.7.0"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "0.8.0"
+    CURRENT_PROJECT_VERSION: "8"
     TARGETED_DEVICE_FAMILY: "1"
 targets:
   Jarvis:
@@ -40,7 +40,8 @@ targets:
         UILaunchScreen: {UIColorName: LaunchBackground}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSAlarmKitUsageDescription: 賈維斯需要鬧鐘權限，才能在你設定的時間叫你起床。
-        NSLocationWhenInUseUsageDescription: 賈維斯用大概位置查詢你所在地的天氣。
+        NSLocationWhenInUseUsageDescription: 賈維斯用大概位置查詢當地天氣、附近地點和附近的事故。
+        NSLocationAlwaysAndWhenInUseUsageDescription: 選「永遠」後，賈維斯能在你移動時檢查附近有沒有重大事故，提醒你避開。
         NSMicrophoneUsageDescription: 賈維斯用麥克風聽你說話，聲音只在手機上處理。
         NSSpeechRecognitionUsageDescription: 賈維斯在手機上把你說的話轉成文字。
         UIBackgroundModes: [audio, fetch]

@@ -63,9 +63,9 @@ enum WeatherAlertService {
 
     /// iOS 自己決定何時執行，不保證準時；要準時請用捷徑自動化。
     static func scheduleBackgroundRefresh() {
-        guard isOn else { return }
+        guard isOn || HazardService.isOn else { return }
         let request = BGAppRefreshTaskRequest(identifier: taskID)
-        request.earliestBeginDate = Date().addingTimeInterval(30 * 60)
+        request.earliestBeginDate = Date().addingTimeInterval(15 * 60)
         try? BGTaskScheduler.shared.submit(request)
     }
 
@@ -94,4 +94,10 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
         async -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
+
+    /// 點事故通知時，直接打開那起事故的查詢頁。
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let text = response.notification.request.content.userInfo["incident"] as? String else { return }
+        await MainActor.run { Router.shared.incident = IncidentRequest(text: text) }
+    }
 }

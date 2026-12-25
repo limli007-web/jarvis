@@ -52,7 +52,7 @@ enum IncidentClient {
         return (found, found.isEmpty && !html.contains("地點") ? .failed : .ok)
     }
 
-    private static func roadEvents() async -> [RoadEvent]? {
+    static func roadEvents() async -> [RoadEvent]? {
         let url = URL(string: "https://rtr.pbs.gov.tw/NMP103_PbsWS/resources/roadData/opendata")!
         guard let data = try? await NewsClient.data(url) else { return nil }
         return try? JSONDecoder().decode(RoadEvent.Page.self, from: data).result

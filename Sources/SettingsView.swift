@@ -10,6 +10,9 @@ struct SettingsView: View {
     @AppStorage(VoiceChoice.key) private var voice = VoiceChoice.fallback
     @AppStorage(VoiceChoice.speedKey) private var speed = VoiceSpeed.normal
     @AppStorage(WeatherAlertService.enabledKey) private var weatherAlerts = true
+    @AppStorage(HazardService.enabledKey) private var hazardAlerts = true
+    @AppStorage(HazardService.travelKey) private var followsMovement = false
+    @AppStorage(MapApp.key) private var mapApp = MapApp.apple
     @State private var checks: [CheckResult] = []
     @State private var message = ""
     @State private var busy = false
@@ -83,6 +86,22 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("附近重大事故提醒", isOn: $hazardAlerts)
+                    if hazardAlerts {
+                        Toggle("移動時在背景檢查", isOn: $followsMovement)
+                        if followsMovement, !HazardService.shared.canFollow, let settings = URL(string: UIApplication.openSettingsURLString) {
+                            Link("定位要選「永遠」才有效，點這裡設定", destination: settings)
+                        }
+                        if let time = HazardService.shared.checkedAt { LabeledContent("上次檢查", value: time.formatted(TodayView.stamp)) }
+                    }
+                    Picker("導航使用", selection: $mapApp) { ForEach(MapApp.allCases) { Text($0.rawValue).tag($0) } }
+                } header: {
+                    Text("附近事故與地圖")
+                } footer: {
+                    Text("2 公里內的重大火災、5 公里內的重大車禍會提醒你避開，同一起只提醒一次。消防局只公開到路名，距離是估計值。app 開著時每 3 分鐘檢查；關閉時由 iOS 決定，可能延遲或漏掉。")
+                }
+
+                Section {
                     LabeledContent("目前電量", value: BatteryMonitor.shared.percent.map { "\($0)%" } ?? "無法取得")
                 } header: {
                     Text("電量提醒")
@@ -105,13 +124,18 @@ struct SettingsView: View {
                 } header: {
                     Text("手機能力")
                 } footer: {
-                    Text("對話與記憶只在這支手機處理。連網只用來抓天氣、新聞、公開事故資料和查詢所在縣市，位置只精確到約 1 公里。")
+                    Text("對話與記憶只在這支手機處理。連網只用來抓天氣、新聞、公開事故資料和查詢所在縣市，天氣用的位置只精確到約 1 公里；找附近地點和換算事故距離時，位置或地址會送到 Apple 地圖。")
                 }
             }
             .disabled(busy)
             .navigationTitle("設定")
             .task { checks = await Diagnostics.run() }
             .onChange(of: weatherAlerts) { Task { await WeatherAlertService.refresh(inBackground: false) } }
+            .onChange(of: hazardAlerts) { HazardService.shared.updateMonitoring(); Task { await HazardService.shared.check(inBackground: false) } }
+            .onChange(of: followsMovement) {
+                if followsMovement { HazardService.shared.askToFollow() }
+                HazardService.shared.updateMonitoring()
+            }
             .onChange(of: voice) { sample() }
             .onChange(of: speed) { sample() }
         }

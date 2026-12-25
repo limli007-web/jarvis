@@ -14,7 +14,7 @@ struct PermissionView: View {
             Section {
                 row("行事曆", "晨報唸行程、查明天有什麼事", PersonalData.canReadCalendar) { await PersonalData.requestCalendar() }
                 row("提醒事項", "用說的新增提醒", PersonalData.canUseReminders) { await PersonalData.requestReminders() }
-                row("通知", "下雨、下雪前提醒", notifications) { await WeatherAlertService.requestPermission() }
+                row("通知", "下雨、下雪前，和附近有重大事故時提醒", notifications) { await WeatherAlertService.requestPermission() }
                 row("定位", "當地天氣與附近事故", !WeatherPlace.isDenied && !WeatherPlace.isUndecided) {
                     await WeatherPlace.askPermissionIfNeeded()
                     return !WeatherPlace.isDenied && !WeatherPlace.isUndecided
@@ -31,6 +31,7 @@ struct PermissionView: View {
 
             Section {
                 Text("說「打開 LINE」「打開 Spotify」可直接開啟 app。")
+                Text("說「附近的咖啡廳」「導航到台中車站」，可搭配 Apple 或 Google 地圖。")
                 Text("說「Threads 上桃園火災」，會打開 Threads 並搜尋。")
                 Text("說「執行捷徑 回家模式」，可執行你在「捷徑」建立的任何流程。")
                 NavigationLink("收件匣：其他 app 交過來的內容") { InboxView() }

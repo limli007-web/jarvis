@@ -5,7 +5,7 @@ enum Command: Equatable {
     case remember(String), listMemories, briefing, weather, chat(String)
     case expense(SpokenExpense), expenseUnclear, spending, bills
     case incident(String), schedule(Int), reminder(String), openApp(String), shortcut(String), reply(String)
-    case threads(String), verify(String)
+    case place(PlaceRequest), threads(String), verify(String)
 
     static func parse(_ raw: String) -> Command {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -30,6 +30,7 @@ enum Command: Equatable {
             return .verify(post.count >= 6 ? post : "")
         }
         if text.contains("提醒我") { return .reminder(text) }
+        if let place = PlaceRequest.parse(text) { return .place(place) }
         if text.hasPrefix("打開") || text.hasPrefix("開啟") { return .openApp(String(text.dropFirst(2))) }
         if ["行程", "行事曆"].contains(where: text.contains), text.count <= 16 {
             return .schedule(text.contains("後天") ? 2 : text.contains("明天") ? 1 : 0)
