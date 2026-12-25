@@ -1,7 +1,8 @@
 name: Build app
 on:
   push:
-    branches: [main]
+    # claude/** 只測試與編譯，不發佈。用 push 而非 pull_request，外部 fork 的程式才不會在這裡執行。
+    branches: [main, 'claude/**']
   workflow_dispatch:
 permissions:
   contents: write
@@ -38,6 +39,7 @@ jobs:
         if: failure()
         run: grep -hE "error:" build.log test.log | sort -u || true
       - name: Release ipa
+        if: ${{ !startsWith(github.ref, 'refs/heads/claude/') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
