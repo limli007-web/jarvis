@@ -456,6 +456,8 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(fire("其他", ["甲", "乙"]))
         XCTAssertFalse(fire("其他", ["甲"]))
         XCTAssertFalse(fire("雜草", ["甲", "乙"]))
+        XCTAssertFalse(fire("誤(謊)報", ["甲", "乙"]))
+        XCTAssertTrue(fire("公用氣體及油類管路災害", ["甲"], type: "災害搶救"))
         XCTAssertFalse(fire("工廠", ["甲"], time: "2026-12-25 09:00"))
         XCTAssertFalse(fire("工廠", ["甲"], state: "返隊中"))
         XCTAssertFalse(fire("急病", ["甲", "乙"], type: "緊急救護"))
@@ -466,6 +468,11 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(try road("國道一號三車追撞，占用內側車道"))
         XCTAssertFalse(try road("追撞事故已排除"))
         XCTAssertFalse(try road("車多回堵"))
+        for (place, name) in [("台中市潭子區大德北路", "大德北路"), ("彰化市永安街", "永安街"), ("彰化縣社頭鄉社斗路一段", "社斗路"),
+                              ("台中市大里區大里路", "大里路"), ("台北市中正區市民大道三段", "市民大道"), ("桃園市桃園區南華街", "南華街"), ("南投縣草屯鎮碧山里碧山南路", "碧山南路")] {
+            XCTAssertEqual(HazardRule.road(in: place), name)
+        }
+        XCTAssertNil(HazardRule.road(in: "南投縣仁愛鄉"))
         XCTAssertTrue(HazardRule.isPrecise("403臺灣臺中市西區民權路", for: "台中市西區民權路"))
         XCTAssertFalse(HazardRule.isPrecise("臺灣臺中市西區", for: "台中市西區民權路"))
         let hazard = Hazard(id: "a", what: "火災（工廠）", place: "台中市西區民權路", time: moment("2026-12-25 11:40"),

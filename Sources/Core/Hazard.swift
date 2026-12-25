@@ -33,8 +33,9 @@ enum HazardRule {
     static let roadRadius = 5000.0
     static let maxAge = 90 * 60.0
 
-    private static let small = ["誤報", "雜草", "垃圾", "燃燒雜物", "煮食", "演習", "演練", "自動警報"]
+    private static let small = ["誤報", "謊報", "誤(", "雜草", "垃圾", "燃燒雜物", "煮食", "演習", "演練", "自動警報"]
     private static let serious = ["工廠", "住宅", "集合", "大樓", "高層", "倉庫", "倉儲", "市場", "商場", "醫院", "爆炸", "瓦斯", "化學", "建築"]
+    private static let always = ["爆炸", "危害性化學", "瓦斯", "氣體", "油類管路"]
     private static let finished = ["返隊", "離院", "結案", "取消", "撲滅", "排除"]
     private static let road = ["火燒車", "翻覆", "翻車", "連環", "追撞", "封閉", "死亡", "爆炸", "坍方", "落石", "化學", "油罐"]
 
@@ -42,7 +43,7 @@ enum HazardRule {
         let text = item.type + item.detail
         guard now.timeIntervalSince(item.time) < maxAge, now.timeIntervalSince(item.time) > -600,
               !finished.contains(where: item.state.contains), !small.contains(where: text.contains) else { return false }
-        if text.contains("爆炸") || text.contains("危害性化學") { return true }
+        if always.contains(where: text.contains) { return true }
         return text.contains("火") && (item.units.count >= 2 || serious.contains(where: text.contains))
     }
 
@@ -55,8 +56,16 @@ enum HazardRule {
 
     /// 地址只對到行政區中心時，距離會差好幾公里；要對到同一條路才採用。
     static func isPrecise(_ found: String, for place: String) -> Bool {
-        let place = County.normalize(place)
-        guard let road = TextTools.matches("(?:[區鄉鎮市村里])?(\\p{Han}{1,5}?[路街道])", in: place).last?[1] else { return false }
+        guard let road = road(in: place) else { return false }
         return County.normalize(found).contains(road)
+    }
+
+    /// 去掉縣市、鄉鎮區、村里後的第一個路名。
+    static func road(in place: String) -> String? {
+        let rest = County.normalize(place)
+            .replacingOccurrences(of: "^.{2}[市縣]", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "^.{1,3}?[區鄉鎮市](?=.{2,})", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "^.{1,3}?[村里](?=\\p{Han}{1,5}(?:路|街|大道))", with: "", options: .regularExpression)
+        return TextTools.matches("^(\\p{Han}{1,6}?(?:大道|路|街))", in: rest).first?[1]
     }
 }

@@ -28,14 +28,17 @@ enum NearbyClient {
             Place(name: item.name ?? "未命名地點", address: item.address?.shortAddress ?? item.address?.fullAddress ?? "",
                   latitude: item.location.coordinate.latitude, longitude: item.location.coordinate.longitude,
                   distance: item.location.distance(from: here), phone: item.phoneNumber)
-        }.filter { $0.distance <= 5000 }.sorted { $0.distance < $1.distance }.prefix(15))
+        }.filter { $0.distance <= 5000 && !County.names.contains(County.normalize($0.name)) }.sorted { $0.distance < $1.distance }.prefix(15))
     }
 
     static func locate(address: String) async -> CLLocation? {
         guard let request = MKGeocodingRequest(addressString: address) else { return nil }
         request.preferredLocale = Locale(identifier: "zh_TW")
-        guard let item = try? await request.mapItems.first,
-              HazardRule.isPrecise((item.address?.fullAddress ?? "") + (item.name ?? ""), for: address) else { return nil }
+        guard let item = try? await request.mapItems.first else { return nil }
+        #if DEBUG
+        print("LIVE raw \(address) => \(item.address?.fullAddress ?? "-") | \(item.name ?? "-")")
+        #endif
+        guard HazardRule.isPrecise((item.address?.fullAddress ?? "") + (item.name ?? ""), for: address) else { return nil }
         return item.location
     }
 }
