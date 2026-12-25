@@ -32,5 +32,5 @@ jobs:
             xcrun simctl location $U start --speed=25 24.1900,120.6400 24.2500,120.6000; sleep 100
             note "$m terminated"
           done
-          xcrun simctl launch $U $B $L -openPage background; sleep 14; shot permissions
+          xcrun simctl terminate $U $B || true; xcrun simctl launch $U $B $L -openPage background; sleep 14; shot permissions
           xcrun simctl terminate $U $B; xcrun simctl launch $U $B $L -startTab settings; sleep 14; shot settings

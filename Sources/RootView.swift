@@ -73,7 +73,7 @@ struct RootView: View {
         .task {
             let options = UserDefaults.standard
             // 測試用：被系統重新喚醒時沒有啟動參數，先存起來。
-            if options.bool(forKey: "noGap") { options.set(true, forKey: "noGap"); options.set(options.string(forKey: BackgroundMode.key), forKey: BackgroundMode.key) }
+            if options.bool(forKey: "noGap") { options.set(true, forKey: "noGap"); options.set(true, forKey: "quiet"); options.set(options.string(forKey: BackgroundMode.key), forKey: BackgroundMode.key) }
             if let tab = options.string(forKey: "startTab").flatMap(AppTab.init) { router.tab = tab }
             if let text = options.string(forKey: "incident") { showsEntry = false; router.incident = IncidentRequest(text: text) }
             if let text = options.string(forKey: "post") { showsEntry = false; router.postCheck = PostCheckRequest(text: text) }
