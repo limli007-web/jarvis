@@ -39,7 +39,7 @@ struct PlaceKind: Equatable {
 
     static let buildings = PlaceKind(name: "附近建築物", words: ["建築", "大樓", "地標", "有什麼地方", "有哪些地方", "有什麼店"], categories: [
         .museum, .library, .school, .university, .hospital, .hotel, .theater, .movieTheater, .stadium, .bank, .police, .fireStation,
-        .postOffice, .publicTransport, .store, .nationalMonument, .landmark, .castle, .conventionCenter, .musicVenue])
+        .postOffice, .publicTransport, .nationalMonument, .landmark, .castle, .conventionCenter, .musicVenue])
 
     /// 比較長、比較明確的詞放前面，「停車場」才不會被別的詞搶走。
     static let all: [PlaceKind] = [
