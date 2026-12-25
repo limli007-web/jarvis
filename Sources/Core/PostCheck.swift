@@ -89,6 +89,19 @@ struct Post: Equatable {
     private static let common: Set<String> = ["現在", "剛剛", "剛才", "大家", "我們", "你們", "他們", "這個", "那個", "這裡", "那裡", "真的", "可以", "因為",
                                               "所以", "但是", "如果", "已經", "沒有", "知道", "有人", "什麼", "怎麼", "今天", "昨天", "還有", "就是", "覺得", "看到", "聽說"]
 
+    /// 縣市後面緊接的小地名，例如「台南柳營工廠」的「柳營」。同縣市常有好幾件類似的事，要靠它分辨。
+    var district: String? {
+        guard County.find(in: text) != nil else { return nil }
+        let names = Set(County.names.map { String($0.prefix(2)) }).joined(separator: "|")
+        for match in TextTools.matches("(?:\(names))[市縣]?(\\p{Han}{2})", in: County.normalize(text)) {
+            let place = match[1]
+            if !Self.common.contains(place), !IncidentQuery.mentions(place), !place.contains(where: { Self.notPlace.contains($0) }) { return place }
+        }
+        return nil
+    }
+
+    private static let notPlace: Set<Character> = Set("冒發出有的大很好又在是突失起淹停地剛今昨明正被火煙車撞爆燒這那市縣現了也都要會")
+
     /// 模型給的關鍵字必須真的出現在貼文裡。
     func accept(_ reply: String) -> [String]? {
         let body = County.normalize(text)
@@ -116,16 +129,31 @@ struct PostCheck {
     var outlets: [String] { Array(Set(news.map(\.outlet))).sorted() }
 
     /// 標題至少要對上兩個、且過半的關鍵字，才算可能是同一件事。
-    static func matching(_ items: [NewsItem], keywords: [String]) -> [NewsItem] {
+    static func matching(_ items: [NewsItem], keywords: [String], district: String? = nil) -> [NewsItem] {
         guard keywords.count >= 2 else { return [] }
         let words = keywords.map(County.normalize)
         let needed = max(2, words.count / 2 + 1)
         return items.filter { item in
             let title = County.normalize(item.title)
+            if let district, !title.contains(district) { return false }
             return words.filter { word in
                 title.contains(word) || (County.find(in: word) != nil && title.contains(word.prefix(2)))
             }.count >= needed
         }
+    }
+
+    /// 不同平台轉載的同一篇只留一則，媒體數才不會虛增。
+    static func withoutReprints(_ items: [NewsItem]) -> [NewsItem] {
+        var kept: [NewsItem] = []
+        for item in items {
+            let title = TextTools.bigrams(item.title)
+            let isReprint = kept.contains { other in
+                let known = TextTools.bigrams(other.title)
+                return max(TextTools.containment(title, in: known), TextTools.containment(known, in: title)) >= 0.85
+            }
+            if !isReprint { kept.append(item) }
+        }
+        return kept
     }
 
     static func isFactCheck(_ item: NewsItem) -> Bool {

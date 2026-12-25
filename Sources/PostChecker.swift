@@ -14,13 +14,16 @@ enum PostChecker {
 
     static func check(_ post: Post, keywords given: [String] = [], now: Date = Date()) async -> PostCheck {
         var result = PostCheck(post: post)
+        // 主人自己改過關鍵字，就完全照他的。
+        let district = given.isEmpty ? post.district : nil
         result.keywords = given.isEmpty ? await LocalModel.keywords(for: post) : given
+        if let district, !result.keywords.contains(where: { $0.contains(district) }) { result.keywords.insert(district, at: min(1, result.keywords.count)) }
         result.summary = await LocalModel.summarize(post)
 
         // 貼文沒寫縣市就不猜是主人附近，免得拿別處的出勤來對。
         let county = County.find(in: post.text)
         result.county = county
-        async let articles = news(result.keywords, days: post.isOld ? 60 : 7, now: now)
+        async let articles = news(result.keywords, days: post.isOld ? 60 : post.age == nil ? 7 : 2, now: now)
         async let checks = news(result.keywords + ["查核"], days: 365, now: now)
         async let active = IncidentClient.alerts(now: now)
         if let county, IncidentQuery.mentions(post.text), !post.isOld {
@@ -33,11 +36,11 @@ enum PostChecker {
         }
         let found = await articles
         result.newsWorked = found != nil
-        let matched = PostCheck.matching(found ?? [], keywords: result.keywords)
-        let doubted = PostCheck.matching(await checks ?? [], keywords: result.keywords) + matched
+        let matched = PostCheck.matching(found ?? [], keywords: result.keywords, district: district)
+        let doubted = PostCheck.matching(await checks ?? [], keywords: result.keywords, district: district) + matched
         var seen: Set<URL> = []
         result.factChecks = Array(doubted.filter { PostCheck.isFactCheck($0) && seen.insert($0.link).inserted }.prefix(3))
-        result.news = Array(matched.filter { !PostCheck.isFactCheck($0) }.sorted { $0.date > $1.date }.prefix(5))
+        result.news = Array(PostCheck.withoutReprints(matched.filter { !PostCheck.isFactCheck($0) }.sorted { $0.date > $1.date }).prefix(5))
         return result
     }
 

@@ -393,6 +393,20 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(post.fallbackKeywords.contains { $0.contains("桃園") })
     }
 
+    func testTellsApartEventsInTheSameCounty() {
+        let post = Post("臺南柳營工廠突然冒出濃煙，現場傳出爆炸聲")
+        XCTAssertEqual(post.district, "柳營")
+        XCTAssertNil(Post("台中冒濃煙").district)
+        XCTAssertNil(Post("台北今天停電").district)
+        XCTAssertNil(Post("柳營工廠失火").district)
+        let same = item("影／現場傳出爆炸聲 台南柳營工廠大火", "", outlet: "udn")
+        let copy = item("影／現場傳出爆炸聲 台南柳營工廠大火 | udn", "", outlet: "LINE TODAY")
+        let another = item("台南分租套房傳爆炸聲 9人送醫", "", outlet: "TVBS")
+        let found = PostCheck.matching([same, copy, another], keywords: ["台南", "柳營", "爆炸聲"], district: post.district)
+        XCTAssertEqual(PostCheck.withoutReprints(found), [same])
+        XCTAssertFalse(IncidentQuery("台中冒濃煙").isRelevant("台中消防跨大隊模擬工廠火災"))
+    }
+
     func testPostCheckNeverVouches() {
         let now = moment("2026-12-25 12:00")
         let words = ["桃園", "南門市場", "火警"]
