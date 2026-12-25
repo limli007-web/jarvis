@@ -432,6 +432,51 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(PostCheck.nearby(list, post: Post(lines: ["a 3天", "桃園南門市場失火"], now: now), now: now).isEmpty)
     }
 
+    func testBackgroundWorkSavesPower() {
+        let normal = PowerState(percent: 80), low = PowerState(percent: 15), saving = PowerState(percent: 80, isLowPowerMode: true)
+        let charging = PowerState(percent: 15, isCharging: true)
+        XCTAssertFalse(normal.isTight)
+        XCTAssertTrue(low.isTight)
+        XCTAssertTrue(saving.isTight)
+        XCTAssertFalse(charging.isTight)
+
+        XCTAssertEqual(PowerPolicy.foregroundInterval(normal, moved: 1000), 180)
+        XCTAssertEqual(PowerPolicy.foregroundInterval(normal, moved: 0), 480)
+        XCTAssertEqual(PowerPolicy.foregroundInterval(low, moved: 0), 960)
+        XCTAssertEqual(PowerPolicy.foregroundInterval(charging, moved: 0), 180)
+
+        func check(_ mode: BackgroundMode, _ power: PowerState, _ minutes: Double?, _ moved: Double?) -> Bool {
+            PowerPolicy.shouldCheckHazards(mode, power, elapsed: minutes.map { $0 * 60 }, moved: moved)
+        }
+        XCTAssertFalse(check(.off, normal, nil, 9000))
+        XCTAssertTrue(check(.saver, normal, nil, nil))
+        XCTAssertFalse(check(.saver, normal, 10, 100))
+        XCTAssertTrue(check(.saver, normal, 6, 1600))
+        XCTAssertFalse(check(.saver, normal, 2, 1600))
+        XCTAssertTrue(check(.saver, normal, 25, 0))
+        XCTAssertTrue(check(.active, normal, 4, 600))
+        XCTAssertFalse(check(.active, low, 10, 1600))
+        XCTAssertTrue(check(.saver, low, 20, 4000))
+        XCTAssertFalse(PowerPolicy.shouldUpdateWeather(.saver, normal, elapsed: 3600, moved: 500))
+        XCTAssertTrue(PowerPolicy.shouldUpdateWeather(.saver, normal, elapsed: 2400, moved: 20000))
+        XCTAssertEqual(PowerPolicy.refreshDelay(.saver, normal, hour: 14), 1800)
+        XCTAssertEqual(PowerPolicy.refreshDelay(.active, normal, hour: 2), 7200)
+        XCTAssertEqual(PowerPolicy.preparationTime(wakeMinutes: 420, now: moment("2026-12-25 23:00"), calendar: taipei), moment("2026-12-26 04:30"))
+
+        let now = moment("2026-12-25 12:00")
+        let runs = [BackgroundRun(date: now.addingTimeInterval(-9 * 86400), source: "移動", seconds: 2, result: "查事故"),
+                    BackgroundRun(date: now.addingTimeInterval(-600), source: "移動", seconds: 2.4, result: "查事故")]
+        XCTAssertEqual(BackgroundRun.trimmed(runs, now: now).count, 1)
+        XCTAssertEqual(BackgroundRun.summary(runs, now: now), "1 次，共 3 秒")
+    }
+
+    func testLiveBackgroundWork() async {
+        await BackgroundRunner.shared.run("測試", at: CLLocation(latitude: 24.1477, longitude: 120.6736))
+        await BackgroundRunner.shared.run("測試", at: CLLocation(latitude: 24.1479, longitude: 120.6736))
+        _ = await BackgroundRunner.shared.prepareBriefing()
+        print("LIVE background", await BackgroundRunner.shared.runs.map { "\($0.source)|\($0.result)|\($0.seconds)" })
+    }
+
     func testPlaceCommands() {
         XCTAssertEqual(Command.parse("附近的停車場"), .place(.nearby("停車場", nil)))
         XCTAssertEqual(Command.parse("附近有什麼好吃的餐廳？"), .place(.nearby("餐廳", nil)))

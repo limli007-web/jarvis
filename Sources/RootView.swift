@@ -25,6 +25,9 @@ struct RootView: View {
         .sheet(isPresented: .constant(UserDefaults.standard.string(forKey: "openPage") == "permissions")) {
             NavigationStack { PermissionView() }
         }
+        .sheet(isPresented: .constant(UserDefaults.standard.string(forKey: "openPage") == "background")) {
+            NavigationStack { BackgroundView() }
+        }
         #endif
     }
 
@@ -42,7 +45,7 @@ struct RootView: View {
         .tint(.accentColor)
         .environment(alarms)
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .background { WeatherAlertService.scheduleBackgroundRefresh() }
+            if phase == .background { BackgroundRunner.schedule() }
             guard phase == .active else { return }
             alarms.refresh()
             runPending()
@@ -59,16 +62,18 @@ struct RootView: View {
             }
         }
         .onChange(of: router.pending) { if scenePhase == .active { runPending() } }
-        // 開著時每三分鐘查一次附近事故。
+        // 開著時定時查附近事故；沒移動或電量低時拉長間隔。
         .task(id: scenePhase) {
             while scenePhase == .active, !Task.isCancelled {
                 if !WeatherPlace.isUndecided { await HazardService.shared.check(inBackground: false) }
-                try? await Task.sleep(for: .seconds(180))
+                try? await Task.sleep(for: .seconds(PowerPolicy.foregroundInterval(BackgroundRunner.power, moved: HazardService.shared.lastMove)))
             }
         }
         #if DEBUG
         .task {
             let options = UserDefaults.standard
+            // 測試用：被系統重新喚醒時沒有啟動參數，先存起來。
+            if options.bool(forKey: "noGap") { options.set(true, forKey: "noGap"); options.set(options.string(forKey: BackgroundMode.key), forKey: BackgroundMode.key) }
             if let tab = options.string(forKey: "startTab").flatMap(AppTab.init) { router.tab = tab }
             if let text = options.string(forKey: "incident") { showsEntry = false; router.incident = IncidentRequest(text: text) }
             if let text = options.string(forKey: "post") { showsEntry = false; router.postCheck = PostCheckRequest(text: text) }

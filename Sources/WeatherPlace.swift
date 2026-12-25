@@ -40,6 +40,11 @@ enum WeatherPlace {
         // 只保留約 1 公里的精度，天氣夠用，也不把精確位置送出去。
         func coarse(_ value: Double) -> Double { (value * 100).rounded() / 100 }
         let latitude = coarse(location.coordinate.latitude), longitude = coarse(location.coordinate.longitude)
+        // 還在同一格就沿用上次的縣市，不用再連網查一次。
+        if let last, last.latitude == latitude, last.longitude == longitude, last.name != "你這裡" {
+            UserDefaults.standard.set(Date(), forKey: lastKey + "Time")
+            return last
+        }
         let place = City(name: await name(latitude: latitude, longitude: longitude) ?? "你這裡",
                          latitude: latitude, longitude: longitude)
         UserDefaults.standard.set([place.name, "\(latitude)", "\(longitude)"], forKey: lastKey)

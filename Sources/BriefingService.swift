@@ -120,7 +120,7 @@ final class BriefingService {
         briefing = fresh
         butler.enqueue("今天有 \(picked.count) 則重點新聞。")
         for (index, ranked) in picked.enumerated() {
-            let summary = await LocalModel.summarize(ranked.item)
+            let summary = await SummaryStore.shared.summary(for: ranked.item)
             guard !Task.isCancelled else { return }
             fresh.stories.append(Story(title: ranked.item.title, summary: summary, outlets: ranked.outlets,
                                        region: ranked.item.region, link: ranked.item.link, date: ranked.item.date))
