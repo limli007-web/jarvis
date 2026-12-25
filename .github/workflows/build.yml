@@ -2,7 +2,6 @@ name: Build app
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 permissions:
   contents: write
@@ -39,7 +38,6 @@ jobs:
         if: failure()
         run: grep -hE "error:" build.log test.log | sort -u || true
       - name: Release ipa
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
