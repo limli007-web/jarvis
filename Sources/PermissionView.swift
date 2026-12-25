@@ -31,12 +31,13 @@ struct PermissionView: View {
 
             Section {
                 Text("說「打開 LINE」「打開 Spotify」可直接開啟 app。")
+                Text("說「Threads 上桃園火災」，會打開 Threads 並搜尋。")
                 Text("說「執行捷徑 回家模式」，可執行你在「捷徑」建立的任何流程。")
                 NavigationLink("收件匣：其他 app 交過來的內容") { InboxView() }
             } header: {
                 Text("連接其他 app")
             } footer: {
-                Text("iOS 不允許 app 直接讀取 LINE、Instagram、銀行等 app 的內容，沒有授權可以打開這件事。要把內容交給賈維斯，請用「捷徑」的「交給賈維斯」動作。")
+                Text("iOS 不允許 app 直接讀取 LINE、Threads、Instagram、銀行等 app 的內容，沒有授權可以打開這件事。要把內容交給賈維斯，請用「捷徑」的「交給賈維斯」動作，或在「今日」頁按「查證貼文」。")
             }
         }
         .navigationTitle("授權與連接")

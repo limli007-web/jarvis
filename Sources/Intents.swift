@@ -89,6 +89,25 @@ struct HandOverIntent: AppIntent {
     }
 }
 
+/// 可放進分享選單：把截圖或文字直接送去查證。
+struct CheckPostIntent: AppIntent {
+    static let title: LocalizedStringResource = "查證貼文"
+    static let description = IntentDescription("比對新聞、查核文章和消防出勤，看看有沒有其他來源提到。")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "截圖", supportedContentTypes: [.image])
+    var image: IntentFile?
+
+    @Parameter(title: "文字")
+    var text: String?
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        Router.shared.postCheck = PostCheckRequest(text: text ?? "", image: image?.data)
+        return .result()
+    }
+}
+
 struct NearbyIncidentIntent: AppIntent {
     static let title: LocalizedStringResource = "附近發生什麼事"
     static let openAppWhenRun = true
@@ -114,6 +133,9 @@ struct ButlerShortcuts: AppShortcutsProvider {
         AppShortcut(intent: NearbyIncidentIntent(),
                     phrases: ["問\(.applicationName)附近發生什麼事"],
                     shortTitle: "附近發生什麼事", systemImageName: "exclamationmark.triangle.fill")
+        AppShortcut(intent: CheckPostIntent(),
+                    phrases: ["用\(.applicationName)查證貼文"],
+                    shortTitle: "查證貼文", systemImageName: "checkmark.shield.fill")
         AppShortcut(intent: UpdateWeatherAlertsIntent(),
                     phrases: ["用\(.applicationName)更新天氣提醒"],
                     shortTitle: "更新天氣提醒", systemImageName: "cloud.rain.fill")

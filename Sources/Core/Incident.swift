@@ -214,6 +214,8 @@ struct IncidentQuery: Equatable {
             : Self.traffic.contains(where: text.contains) ? .traffic : .other
     }
 
+    static func mentions(_ text: String) -> Bool { (fire + traffic + other).contains(where: text.contains) }
+
     /// 「火災險怎麼買」這類一般問題不算事故。
     static func isIncident(_ text: String) -> Bool {
         guard text.count <= 40 else { return false }

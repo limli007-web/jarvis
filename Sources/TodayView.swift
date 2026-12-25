@@ -46,6 +46,7 @@ struct TodayView: View {
                     Button("附近發生什麼事？", systemImage: "exclamationmark.triangle.fill") {
                         Router.shared.incident = IncidentRequest(text: "")
                     }
+                    Button("查證貼文", systemImage: "checkmark.shield.fill") { Router.shared.postCheck = PostCheckRequest() }
                     if let action = HabitStore.shared.active.suggestion(now: Date()), let name = Habits.actionNames[action] {
                         Button("你平常這時候會\(name)", systemImage: "sparkles") { run(action) }
                     }
