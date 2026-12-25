@@ -17,6 +17,8 @@ final class Butler {
     /// 每次停止就加一，用來忽略停止前還在合成或播放的舊內容。
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var playing = 0
+    /// 這段話裡上一句播完的時間，用來量句與句之間等合成的空白。
+    @ObservationIgnored private var lastEnded: Double?
 
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private let player = AVAudioPlayerNode()
@@ -87,6 +89,7 @@ final class Butler {
         worker?.cancel()
         worker = nil
         playing = 0
+        lastEnded = nil
         player.stop()
         engine.pause()
         synthesizer.stopSpeaking(at: .immediate)
@@ -99,13 +102,24 @@ final class Butler {
             while current == generation, !queue.isEmpty {
                 let sentence = queue.removeFirst()
                 let voice = VoiceChoice.current
-                var samples: [Float]?
+                var speech: SynthesizedSpeech?
+                let started = ProcessInfo.processInfo.systemUptime
                 if voice != .system {
-                    samples = await NaturalVoice.shared.synthesize(
+                    speech = await NaturalVoice.shared.synthesize(
                         sentence, speaker: voice.rawValue, speed: VoiceSpeed.current.factor)
                 }
                 guard current == generation else { return }
-                if let samples, play(samples, generation: current) { continue }
+                if let speech {
+                    let silence = SynthesisReport.silence(
+                        started: started, finished: ProcessInfo.processInfo.systemUptime,
+                        isPlaying: playing > 0, lastEnded: lastEnded)
+                    if play(speech.samples, generation: current) {
+                        SynthesisLog.shared.add(SynthesisRecord(
+                            date: Date(), characters: sentence.count, synthesis: speech.synthesis,
+                            audio: speech.duration, silence: silence))
+                        continue
+                    }
+                }
                 // 等自然語音播完，兩種聲音才不會疊在一起。
                 while playing > 0, current == generation { try? await Task.sleep(for: .milliseconds(50)) }
                 guard current == generation else { return }
@@ -145,6 +159,7 @@ final class Butler {
     private func finishedPlaying(generation finished: Int) {
         guard finished == generation else { return }
         playing = max(0, playing - 1)
+        lastEnded = ProcessInfo.processInfo.systemUptime
         refresh()
     }
 
@@ -164,7 +179,10 @@ final class Butler {
 
     private func refresh() {
         isSpeaking = worker != nil || playing > 0 || synthesizer.isSpeaking
-        if !isSpeaking { engine.pause() }
+        if !isSpeaking {
+            lastEnded = nil
+            engine.pause()
+        }
     }
 }
 
