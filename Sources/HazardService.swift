@@ -42,6 +42,7 @@ final class HazardService: NSObject {
     /// 省電：離開 1.5 公里的圍欄才喚醒。積極：移動約 500 公尺就喚醒。兩者都不持續開 GPS。
     func updateMonitoring() {
         canFollow = manager.authorizationStatus == .authorizedAlways
+        trace("mode \(BackgroundMode.current.rawValue) follow \(canFollow) regions \(CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self))")
         let mode = Self.isOn && canFollow ? BackgroundMode.current : .off
         if mode == .active { manager.startMonitoringSignificantLocationChanges() } else { manager.stopMonitoringSignificantLocationChanges() }
         if mode == .saver {
@@ -57,6 +58,7 @@ final class HazardService: NSObject {
         let region = CLCircularRegion(center: location.coordinate, radius: 1500, identifier: Self.fence)
         region.notifyOnEntry = false
         manager.startMonitoring(for: region)
+        trace("place \(location.coordinate.latitude),\(location.coordinate.longitude) count \(manager.monitoredRegions.count)")
     }
 
     /// 系統手上兩分鐘內的位置就直接用，不再啟動定位。
@@ -160,6 +162,7 @@ extension HazardService: CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
         Task { @MainActor in
+            self.trace("exit fresh \(self.freshLocation != nil) state \(UIApplication.shared.applicationState.rawValue)")
             if let here = self.freshLocation {
                 await self.wake(at: here)
             } else {
@@ -182,7 +185,31 @@ extension HazardService: CLLocationManagerDelegate {
         UIApplication.shared.endBackgroundTask(task)
     }
 
-    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor in self.trace("location error \(error)") }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?, withError error: Error) {
+        Task { @MainActor in self.trace("fence error \(error)") }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didStartMonitoringFor region: CLRegion) {
+        manager.requestState(for: region)
+        Task { @MainActor in self.trace("fence started") }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didDetermineState state: CLRegionState, for region: CLRegion) {
+        Task { @MainActor in self.trace("fence state \(state.rawValue)") }
+    }
+
+    /// 只在測試版留下圍欄的細節。
+    private func trace(_ text: String) {
+        #if DEBUG
+        let file = URL.applicationSupportDirectory.appending(path: "trace.txt")
+        let old = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        try? (old + "\(Int(Date().timeIntervalSince1970) % 100000) \(text); ").write(to: file, atomically: true, encoding: .utf8)
+        #endif
+    }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         Task { @MainActor in self.updateMonitoring() }

@@ -42,7 +42,9 @@ final class BackgroundRunner {
             done.append("查事故")
         }
         let weatherAge = WeatherAlertService.lastUpdate.map { start.timeIntervalSince($0) }
-        if !Task.isCancelled, WeatherAlertService.isOn, PowerPolicy.shouldUpdateWeather(mode, power, elapsed: weatherAge, moved: moved) {
+        // iOS 每次大約只給 30 秒；事故查太久時，天氣留到下一次。
+        if !Task.isCancelled, Date().timeIntervalSince(start) < 14, WeatherAlertService.isOn,
+           PowerPolicy.shouldUpdateWeather(mode, power, elapsed: weatherAge, moved: moved) {
             done.append(await WeatherAlertService.refresh(inBackground: true) ? "更新天氣" : "天氣連線失敗")
         }
         record(source, start, done.isEmpty ? (power.isTight ? "為了省電略過" : "不需要檢查") : done.joined(separator: "、"))
