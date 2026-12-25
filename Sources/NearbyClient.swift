@@ -43,7 +43,9 @@ enum NearbyClient {
 
     /// 目前所在的行政區描述，用來判斷是否同一區。
     static func area(at location: CLLocation) async -> String {
-        guard let item = try? await MKReverseGeocodingRequest(location: location)?.mapItems.first else { return "" }
+        guard let request = MKReverseGeocodingRequest(location: location) else { return "" }
+        request.preferredLocale = Locale(identifier: "zh_TW")
+        guard let item = try? await request.mapItems.first else { return "" }
         return County.normalize(item.address?.fullAddress ?? "")
     }
 }
