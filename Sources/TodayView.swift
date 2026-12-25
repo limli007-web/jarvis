@@ -9,6 +9,9 @@ struct TodayView: View {
     @State private var butler = Butler.shared
     @State private var hazards = HazardService.shared
 
+    private var wakeAlarm: WakeAlarm {
+        WakeAlarm(isRegistered: alarms.dailyIsRegistered, registered: alarms.dailyMinutes, picked: wakeMinutes)
+    }
     private var isPlaying: Bool { service.isWorking || butler.isSpeaking }
 
     var body: some View {
@@ -50,7 +53,7 @@ struct TodayView: View {
                 Section {
                     Button { Router.shared.tab = .settings } label: {
                         LabeledContent {
-                            Text(alarms.dailyIsRegistered ? ClockText.format(wakeMinutes) : "未開啟")
+                            Text(wakeAlarm.time)
                         } label: {
                             Label("起床鬧鐘", systemImage: "alarm.fill")
                         }
