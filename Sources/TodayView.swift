@@ -7,6 +7,7 @@ struct TodayView: View {
     @AppStorage("wakeMinutes") private var wakeMinutes = 7 * 60
     @State private var service = BriefingService.shared
     @State private var butler = Butler.shared
+    @State private var hazards = HazardService.shared
 
     private var isPlaying: Bool { service.isWorking || butler.isSpeaking }
 
@@ -28,6 +29,24 @@ struct TodayView: View {
                     .listRowBackground(Color.clear)
                 }
 
+                if let here = hazards.here, !hazards.hazards.isEmpty {
+                    Section("附近有重大事故，請避開") {
+                        ForEach(hazards.hazards) { hazard in
+                            Button { Router.shared.incident = IncidentRequest(text: "\(hazard.place)\(hazard.what)") } label: {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(hazard.what).font(.headline)
+                                        Text("\(hazard.place)・\(DistanceText.format(hazard.location.distance(from: here)))・\(LedgerText.clock(hazard.time))").font(.subheadline)
+                                    }
+                                } icon: {
+                                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                                }
+                            }
+                            .foregroundStyle(.primary)
+                        }
+                    }
+                }
+
                 Section {
                     Button { Router.shared.tab = .settings } label: {
                         LabeledContent {
@@ -43,6 +62,7 @@ struct TodayView: View {
                 }
 
                 Section {
+                    Button("找附近地點", systemImage: "map.fill") { Router.shared.nearby = NearbyRequest() }
                     Button("附近發生什麼事？", systemImage: "exclamationmark.triangle.fill") {
                         Router.shared.incident = IncidentRequest(text: "")
                     }

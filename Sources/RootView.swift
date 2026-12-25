@@ -19,6 +19,7 @@ struct RootView: View {
         }
         .statusBarHidden(showsEntry)
         .sheet(item: $router.incident) { IncidentView(request: $0) }
+        .sheet(item: $router.nearby) { NearbyView(request: $0) }
         .sheet(item: $router.postCheck) { PostCheckView(request: $0) }
         #if DEBUG
         .sheet(isPresented: .constant(UserDefaults.standard.string(forKey: "openPage") == "permissions")) {
@@ -58,12 +59,21 @@ struct RootView: View {
             }
         }
         .onChange(of: router.pending) { if scenePhase == .active { runPending() } }
+        // 開著時每三分鐘查一次附近事故。
+        .task(id: scenePhase) {
+            while scenePhase == .active, !Task.isCancelled {
+                if !WeatherPlace.isUndecided { await HazardService.shared.check(inBackground: false) }
+                try? await Task.sleep(for: .seconds(180))
+            }
+        }
         #if DEBUG
         .task {
             let options = UserDefaults.standard
             if let tab = options.string(forKey: "startTab").flatMap(AppTab.init) { router.tab = tab }
             if let text = options.string(forKey: "incident") { showsEntry = false; router.incident = IncidentRequest(text: text) }
             if let text = options.string(forKey: "post") { showsEntry = false; router.postCheck = PostCheckRequest(text: text) }
+            if let words = options.string(forKey: "nearby") { showsEntry = false; router.nearby = NearbyRequest(words: words) }
+            if options.bool(forKey: "sampleHazard") { showsEntry = false; try? await Task.sleep(for: .seconds(14)); HazardService.shared.showSample() }
             if options.bool(forKey: "autoBriefing") { router.request(.briefing) }
         }
         #endif

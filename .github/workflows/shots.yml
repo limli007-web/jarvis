@@ -1,0 +1,25 @@
+name: shots
+on: {push: {branches: [nearby]}}
+permissions: {contents: read}
+jobs:
+  s:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -o pipefail
+          brew install xcodegen >/dev/null; mkdir VoiceModel; xcodegen generate
+          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print(next(d['udid'] for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if 'Pro Max' in d['name']))")
+          xcodebuild test -project Jarvis.xcodeproj -scheme Jarvis -destination "id=$U" -derivedDataPath build > b.log 2>&1 || { grep -E "error:|LIVE" b.log | sort -u; exit 1; }
+          grep -E "LIVE|Executed|TEST SUCC" b.log
+          xcrun simctl boot $U || true; xcrun simctl bootstatus $U
+          B=app.jarvis.butler
+          xcrun simctl install $U build/Build/Products/Debug-iphonesimulator/Jarvis.app
+          shot(){ xcrun simctl io $U screenshot $1.png; sips -Z 1000 -s format jpeg -s formatOptions 45 $1.png --out $1.jpg >/dev/null; base64 -i $1.jpg | fold -w 1000 | sed "s/^/SHOT $1 /"; }
+          for p in location calendar reminders; do xcrun simctl privacy $U grant $p $B || true; done
+          xcrun simctl location $U set 24.1477,120.6736
+          xcrun simctl launch $U $B -quiet YES -nearby 停車場; sleep 30; shot incident
+          xcrun simctl terminate $U $B; xcrun simctl launch $U $B -quiet YES -sampleHazard YES; sleep 24; shot today
+          xcrun simctl terminate $U $B; xcrun simctl launch $U $B -quiet YES -nearby 附近建築物; sleep 24; shot settings
+          xcrun simctl terminate $U $B; xcrun simctl launch $U $B -quiet YES -openPage permissions; sleep 12; shot permissions

@@ -31,6 +31,7 @@ struct PermissionView: View {
 
             Section {
                 Text("說「打開 LINE」「打開 Spotify」可直接開啟 app。")
+                Text("說「附近的咖啡廳」「導航到台中車站」，可搭配 Apple 或 Google 地圖。")
                 Text("說「Threads 上桃園火災」，會打開 Threads 並搜尋。")
                 Text("說「執行捷徑 回家模式」，可執行你在「捷徑」建立的任何流程。")
                 NavigationLink("收件匣：其他 app 交過來的內容") { InboxView() }

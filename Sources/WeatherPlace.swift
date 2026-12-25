@@ -27,12 +27,23 @@ enum WeatherPlace {
             return City.named(UserDefaults.standard.string(forKey: key) ?? "")
         }
         guard let location = await locate() else { return last ?? City.all[0] }
+        return await remember(location)
+    }
+
+    /// 三小時內的上次位置；再舊就不能說是「附近」。
+    static var recentLocation: CLLocation? {
+        guard let last, let time = UserDefaults.standard.object(forKey: lastKey + "Time") as? Date, time.timeIntervalSinceNow > -3 * 3600 else { return nil }
+        return CLLocation(latitude: last.latitude, longitude: last.longitude)
+    }
+
+    static func remember(_ location: CLLocation) async -> City {
         // 只保留約 1 公里的精度，天氣夠用，也不把精確位置送出去。
         func coarse(_ value: Double) -> Double { (value * 100).rounded() / 100 }
         let latitude = coarse(location.coordinate.latitude), longitude = coarse(location.coordinate.longitude)
         let place = City(name: await name(latitude: latitude, longitude: longitude) ?? "你這裡",
                          latitude: latitude, longitude: longitude)
         UserDefaults.standard.set([place.name, "\(latitude)", "\(longitude)"], forKey: lastKey)
+        UserDefaults.standard.set(Date(), forKey: lastKey + "Time")
         return place
     }
 
@@ -48,7 +59,7 @@ enum WeatherPlace {
         return City(name: saved[0], latitude: latitude, longitude: longitude)
     }
 
-    private static func locate(timeout: Double = 6) async -> CLLocation? {
+    static func locate(timeout: Double = 6) async -> CLLocation? {
         await withTaskGroup(of: CLLocation?.self) { group in
             group.addTask {
                 let session = CLServiceSession(authorization: .whenInUse)

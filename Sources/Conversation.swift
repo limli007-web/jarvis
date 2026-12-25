@@ -98,6 +98,17 @@ final class Conversation {
         case .incident(let text):
             messages.append(ChatMessage(fromUser: false, text: "我馬上查消防出勤、警廣路況和新聞。有立即危險請先打 119 或 110。"))
             Router.shared.incident = IncidentRequest(text: text)
+        case .place(.nearby(let words, let app)):
+            if let app {
+                if await !UIApplication.shared.open(app.search(words + " 附近")) { reply("打不開\(app.rawValue)，請再試一次。") }
+            } else {
+                messages.append(ChatMessage(fromUser: false, text: "我來找附近的\(words)。"))
+                Router.shared.nearby = NearbyRequest(words: words)
+            }
+        case .place(.navigate(let target, let app)):
+            let app = app ?? MapApp.preferred
+            messages.append(ChatMessage(fromUser: false, text: "用\(app.rawValue)規劃到\(target)的路線。"))
+            if await !UIApplication.shared.open(app.directions(to: target)) { reply("打不開\(app.rawValue)，請再試一次。") }
         case .threads(let topic):
             messages.append(ChatMessage(fromUser: false, text: "幫你在 Threads 搜尋「\(topic)」。上面是網友消息，看到重要的可以截圖，再回來按「查證貼文」。"))
             if await !UIApplication.shared.open(ThreadsSearch.url(topic)) { reply("打不開 Threads，請再試一次。") }
