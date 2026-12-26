@@ -1,7 +1,8 @@
 name: Build app
 on:
   push:
-    branches: [main]
+    # claude/** 只測試與編譯，不發佈。用 push 而非 pull_request，外部 fork 的程式才不會在這裡執行。
+    branches: [main, 'claude/**']
   workflow_dispatch:
 permissions:
   contents: write
@@ -10,15 +11,17 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: xcode-27
+    # arm64 機器常分配不到，分支測試改用 Intel；main 的正式版仍用 Xcode 27。
+    runs-on: ${{ startsWith(github.ref, 'refs/heads/claude/') && 'macos-26-intel' || 'xcode-27' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Prepare
+        timeout-minutes: 15
         run: |
-          brew install xcodegen
+          xcodegen=$(scripts/fetch-xcodegen.sh)
           scripts/fetch-voice.sh
-          xcodegen generate
+          "$xcodegen/xcodegen" generate
       - name: Test
         run: |
           set -o pipefail
@@ -38,6 +41,7 @@ jobs:
         if: failure()
         run: grep -hE "error:" build.log test.log | sort -u || true
       - name: Release ipa
+        if: ${{ !startsWith(github.ref, 'refs/heads/claude/') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

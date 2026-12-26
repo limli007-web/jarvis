@@ -1,3 +1,4 @@
+import AlarmKit
 import CoreLocation
 import MapKit
 import UIKit
@@ -12,6 +13,27 @@ final class CoreTests: XCTestCase {
                       region: Region = .domestic, hoursAgo: Double = 1) -> NewsItem {
         NewsItem(title: title, body: body, link: URL(string: "https://example.com/\(outlet)/\(title.hashValue)")!,
                  date: now.addingTimeInterval(-hoursAgo * 3600), outlet: outlet, region: region)
+    }
+
+    /// 系統登記 07:00，使用者把時間改成 06:30 但沒按「更新鬧鐘」。
+    func testTodayShowsRegisteredAlarmUntilChangeIsApplied() {
+        let sevenDaily = Alarm.Schedule.relative(.init(time: .init(hour: 7, minute: 0), repeats: .weekly([.monday])))
+        let registered = AlarmService.minutes(of: sevenDaily)
+        XCTAssertEqual(registered, 7 * 60)
+
+        let edited = WakeAlarm(isRegistered: true, registered: registered, picked: 6 * 60 + 30)
+        XCTAssertEqual(edited.time, "07:00")
+        XCTAssertEqual(edited.pending, "06:30")
+    }
+
+    func testTodayHasNoPendingChangeWhenAppliedOrOff() {
+        let applied = WakeAlarm(isRegistered: true, registered: 390, picked: 390)
+        XCTAssertEqual(applied.time, "06:30")
+        XCTAssertNil(applied.pending)
+
+        let off = WakeAlarm(isRegistered: false, registered: nil, picked: 390)
+        XCTAssertEqual(off.time, "未開啟")
+        XCTAssertNil(off.pending)
     }
 
     func testParsesFeedAndRemovesByline() {

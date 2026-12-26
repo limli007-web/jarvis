@@ -22,12 +22,21 @@ final class AlarmService {
 
     /// 以系統回報的為準，不只看自己存的設定。
     private(set) var dailyIsRegistered = false
+    /// 系統實際會響的時間（當天第幾分鐘），不是設定頁選擇器的值。
+    private(set) var dailyMinutes: Int?
     private(set) var isAuthorized = false
 
     func refresh() {
         isAuthorized = manager.authorizationState == .authorized
-        let ids = Set(((try? manager.alarms) ?? []).map(\.id))
-        dailyIsRegistered = savedDailyID.map { ids.contains($0) } ?? false
+        let id = savedDailyID
+        let daily = ((try? manager.alarms) ?? []).first { $0.id == id }
+        dailyIsRegistered = daily != nil
+        dailyMinutes = Self.minutes(of: daily?.schedule)
+    }
+
+    nonisolated static func minutes(of schedule: Alarm.Schedule?) -> Int? {
+        guard case .relative(let relative)? = schedule else { return nil }
+        return relative.time.hour * 60 + relative.time.minute
     }
 
     /// 先排新的、成功後才取消舊的，中途失敗也不會變成沒有鬧鐘。
