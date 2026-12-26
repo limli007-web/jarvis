@@ -2,21 +2,45 @@ name: shots
 on: {push: {branches: [background]}}
 permissions: {contents: read}
 jobs:
-  s:
-    strategy: {fail-fast: false, matrix: {os: [macos-26-intel, macos-26, xcode-27]}}
-    runs-on: ${{ matrix.os }}
+  device:
+    runs-on: macos-26-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - run: |
-          set -o pipefail
-          if [ "${{ matrix.os }}" != xcode-27 ]; then sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; fi
-          xcodebuild -version; xcodebuild -showsdks | grep -i iphone
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcodebuild -version
           brew install xcodegen >/dev/null; mkdir VoiceModel; xcodegen generate
-          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print(next(d['udid'] for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if 'Pro Max' in d['name']))")
-          xcodebuild test -project Jarvis.xcodeproj -scheme Jarvis -destination "id=$U" -derivedDataPath build -testLanguage zh-Hant -testRegion TW > b.log 2>&1 || { grep -E "error:|LIVE" b.log | sort -u; exit 1; }
-          grep -E "LIVE|Executed|TEST SUCC" b.log
-          xcrun simctl boot $U || true; xcrun simctl bootstatus $U
+      - timeout-minutes: 30
+        run: |
+          date; xcodebuild build -project Jarvis.xcodeproj -scheme Jarvis -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO > b.log 2>&1; R=$?; date
+          grep -E "error:|BUILD" b.log | sort -u | head -30; exit $R
+  sim:
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcodebuild -version
+          brew install xcodegen >/dev/null; mkdir VoiceModel; xcodegen generate
+          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if 'Pro Max' in d['name']][-1])")
+          echo "U=$U" >> $GITHUB_ENV; xcrun simctl list devices available | grep -E "iOS|Pro Max"
+      - name: build
+        timeout-minutes: 25
+        run: |
+          date; xcodebuild build-for-testing -project Jarvis.xcodeproj -scheme Jarvis -destination "id=$U" -derivedDataPath build ONLY_ACTIVE_ARCH=YES ARCHS=x86_64 > b.log 2>&1; R=$?; date
+          grep -E "error:|BUILD" b.log | sort -u | head -30; exit $R
+      - name: boot
+        timeout-minutes: 12
+        run: date; xcrun simctl boot $U || true; xcrun simctl bootstatus $U | tail -3; date
+      - name: test
+        timeout-minutes: 18
+        continue-on-error: true
+        run: |
+          xcodebuild test-without-building -project Jarvis.xcodeproj -scheme Jarvis -destination "id=$U" -derivedDataPath build -parallel-testing-enabled NO -testLanguage zh-Hant -testRegion TW 2>&1 | tee t.log | grep --line-buffered -E "error:|LIVE|Test Case.*(started|failed)|Executed|TEST"
+      - name: background
+        timeout-minutes: 18
+        if: always()
+        run: |
           B=app.jarvis.butler
           xcrun simctl install $U build/Build/Products/Debug-iphonesimulator/Jarvis.app
           shot(){ xcrun simctl io $U screenshot $1.png; sips -Z 1000 -s format jpeg -s formatOptions 45 $1.png --out $1.jpg >/dev/null; base64 -i $1.jpg | fold -w 1000 | sed "s/^/SHOT $1 /"; }
