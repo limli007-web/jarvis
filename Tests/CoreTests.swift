@@ -133,12 +133,61 @@ final class CoreTests: XCTestCase {
         for voice in VoiceChoice.allCases where voice != .system {
             let start = Date()
             let made = await NaturalVoice.shared.synthesize("主人，早安。該起床囉。", speaker: voice.rawValue, speed: 0.96)
-            let samples = try XCTUnwrap(made)
-            let seconds = Double(samples.count) / NaturalVoice.sampleRate
-            print("LIVE voice \(voice.label) audio \(seconds)s in \(Date().timeIntervalSince(start))s")
+            let elapsed = Date().timeIntervalSince(start)
+            let speech = try XCTUnwrap(made)
+            let samples = speech.samples, seconds = speech.duration
+            print("LIVE voice \(voice.label) audio \(seconds)s in \(elapsed)s")
+            XCTAssertEqual(seconds, Double(samples.count) / NaturalVoice.sampleRate, accuracy: 0.001)
+            XCTAssertGreaterThan(speech.synthesis, 0)
+            XCTAssertLessThanOrEqual(speech.synthesis, elapsed)
             XCTAssertGreaterThan(seconds, 1)
             XCTAssertGreaterThan(samples.map(abs).max() ?? 0, 0.05)
         }
+    }
+
+    private func speed(_ synthesis: Double, _ audio: Double, silence: Double? = 0) -> SynthesisRecord {
+        SynthesisRecord(date: now, characters: 10, synthesis: synthesis, audio: audio, silence: silence)
+    }
+
+    func testSynthesisRatioWeighsLongSentencesMore() throws {
+        XCTAssertEqual(speed(1, 4).ratio, 0.25)
+        // 各句比值平均是 1.1，但總共只花 4 秒合成 11 秒的語音。
+        let total = try XCTUnwrap(SynthesisReport.ratio([speed(2, 1), speed(2, 10)]))
+        XCTAssertEqual(total, 4.0 / 11, accuracy: 0.0001)
+        XCTAssertNil(SynthesisReport.ratio([]))
+    }
+
+    func testSynthesisVerdictUsesRatioThenMeasuredPauses() {
+        XCTAssertEqual(SynthesisReport.verdict([]), .noData)
+        XCTAssertEqual(SynthesisReport.verdict([speed(3, 3)]), .tooSlow)
+        XCTAssertEqual(SynthesisReport.verdict([speed(1, 3, silence: nil), speed(4, 8, silence: 1), speed(1, 3, silence: 0.1)]),
+                       .paused(count: 1, longest: 1))
+        XCTAssertEqual(SynthesisReport.verdict([speed(1, 3, silence: nil), speed(1, 3)]), .smooth)
+        // 只有一句時沒有「句與句之間」，不能說順暢。
+        XCTAssertEqual(SynthesisReport.verdict([speed(1, 3, silence: nil)]), .noData)
+    }
+
+    func testSilenceCountsOnlyTimeSpentWaitingForSynthesis() {
+        func silence(playing: Bool, lastEnded: Double?) -> Double? {
+            SynthesisReport.silence(started: 10, finished: 14, isPlaying: playing, lastEnded: lastEnded)
+        }
+        XCTAssertNil(silence(playing: false, lastEnded: nil))
+        XCTAssertEqual(silence(playing: true, lastEnded: 9), 0)
+        XCTAssertEqual(silence(playing: false, lastEnded: 13), 1)
+        XCTAssertEqual(silence(playing: false, lastEnded: 5), 4)
+    }
+
+    @MainActor
+    func testSynthesisLogKeepsRecentRecordsAndClears() {
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        let log = SynthesisLog(url: url)
+        for index in 0..<(SynthesisLog.limit + 5) { log.add(speed(Double(index), 1)) }
+        let reloaded = SynthesisLog(url: url)
+        XCTAssertEqual(reloaded.records.count, SynthesisLog.limit)
+        XCTAssertEqual(reloaded.records.last?.synthesis, Double(SynthesisLog.limit + 4))
+        reloaded.clear()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertTrue(SynthesisLog(url: url).records.isEmpty)
     }
 
     func testSpokenExpenses() {

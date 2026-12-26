@@ -68,6 +68,7 @@ struct SettingsView: View {
                         ForEach(VoiceSpeed.allCases) { Text($0.label).tag($0) }
                     }
                     Button("試聽") { sample() }
+                    NavigationLink("合成速度") { SynthesisSpeedView() }
                 } header: {
                     Text("聲音")
                 } footer: {
