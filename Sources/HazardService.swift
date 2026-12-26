@@ -10,12 +10,20 @@ import UserNotifications
 final class HazardService: NSObject {
     static let shared = HazardService()
     static let enabledKey = "nearbyHazardAlertsOn"
-    static let travelKey = "hazardAlertsWhileMoving"
     private static let sentKey = "sentHazards"
 
     static var isOn: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
-    static var followsMovement: Bool { UserDefaults.standard.bool(forKey: travelKey) }
-    var canFollow: Bool { manager.authorizationStatus == .authorizedAlways }
+    private static let lastKey = "lastHazardCheck"
+
+    /// 存起來，被 iOS 重新喚醒後才知道離上次檢查多遠、多久。
+    static var lastCheck: (time: Date, location: CLLocation)? {
+        guard let saved = UserDefaults.standard.array(forKey: lastKey) as? [Double], saved.count == 3 else { return nil }
+        return (Date(timeIntervalSince1970: saved[0]), CLLocation(latitude: saved[1], longitude: saved[2]))
+    }
+
+    private(set) var canFollow = false
+    /// 最近兩次檢查之間移動了多遠，用來決定下次多久再查。
+    @ObservationIgnored private(set) var lastMove: Double?
 
     private(set) var hazards: [Hazard] = []
     private(set) var checkedAt: Date?
@@ -30,9 +38,17 @@ final class HazardService: NSObject {
         updateMonitoring()
     }
 
-    /// 移動約 500 公尺以上時由 iOS 喚醒檢查，比持續定位省電。
+    /// 移動約 500 公尺以上才由 iOS 喚醒，不持續開 GPS；要不要真的查由 PowerPolicy 決定。
     func updateMonitoring() {
-        if Self.isOn, Self.followsMovement, canFollow { manager.startMonitoringSignificantLocationChanges() } else { manager.stopMonitoringSignificantLocationChanges() }
+        canFollow = manager.authorizationStatus == .authorizedAlways
+        if Self.isOn, canFollow, BackgroundMode.current != .off { manager.startMonitoringSignificantLocationChanges() } else { manager.stopMonitoringSignificantLocationChanges() }
+    }
+
+    /// 系統手上兩分鐘內的位置就直接用，不再啟動定位。
+    private var freshLocation: CLLocation? {
+        guard let location = manager.location, location.timestamp.timeIntervalSinceNow > -120,
+              (0...1000).contains(location.horizontalAccuracy) else { return nil }
+        return location
     }
 
     func askToFollow() { manager.requestAlwaysAuthorization() }
@@ -40,8 +56,10 @@ final class HazardService: NSObject {
     /// app 開著時才能即時定位；背景只在授權「永遠」時定位，否則用三小時內的上次位置。
     func check(inBackground: Bool) async {
         guard Self.isOn else { hazards = []; return }
-        if !inBackground || canFollow, let location = await WeatherPlace.locate() {
-            await check(at: location, isLive: true)
+        var live = !inBackground || canFollow ? freshLocation : nil
+        if live == nil, !inBackground || canFollow { live = await WeatherPlace.locate() }
+        if let live {
+            await check(at: live, isLive: true)
         } else if inBackground, let last = WeatherPlace.recentLocation {
             await check(at: last, isLive: false)
         }
@@ -52,6 +70,8 @@ final class HazardService: NSObject {
         isChecking = true
         defer { isChecking = false }
         let now = Date()
+        lastMove = Self.lastCheck.map { location.distance(from: $0.location) }
+        UserDefaults.standard.set([now.timeIntervalSince1970, location.coordinate.latitude, location.coordinate.longitude], forKey: Self.lastKey)
         let county = County.find(in: await WeatherPlace.remember(location).name)
         async let roads = IncidentClient.roadEvents()
         let list = county == nil ? [] : await IncidentClient.dispatches(county!).0
@@ -119,12 +139,15 @@ final class HazardService: NSObject {
 extension HazardService: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last, abs(location.timestamp.timeIntervalSinceNow) < 600 else { return }
-        Task { @MainActor in
-            // 被喚醒後時間很短，先跟系統要一點時間查完。
-            let task = UIApplication.shared.beginBackgroundTask()
-            await self.check(at: location, isLive: true)
-            UIApplication.shared.endBackgroundTask(task)
-        }
+        Task { @MainActor in await self.wake(at: location) }
+    }
+
+    /// 被喚醒後時間很短，先跟系統要一點時間查完。app 開著時由畫面自己定時檢查。
+    private func wake(at location: CLLocation) async {
+        guard UIApplication.shared.applicationState != .active else { return }
+        let task = UIApplication.shared.beginBackgroundTask()
+        await BackgroundRunner.shared.run("移動", at: location)
+        UIApplication.shared.endBackgroundTask(task)
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}

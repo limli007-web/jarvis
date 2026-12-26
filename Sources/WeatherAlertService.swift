@@ -1,4 +1,3 @@
-import BackgroundTasks
 import Foundation
 import UserNotifications
 
@@ -59,14 +58,6 @@ enum WeatherAlertService {
         UserDefaults.standard.set(sent, forKey: sentKey)
         UserDefaults.standard.set(now, forKey: updatedKey)
         return true
-    }
-
-    /// iOS 自己決定何時執行，不保證準時；要準時請用捷徑自動化。
-    static func scheduleBackgroundRefresh() {
-        guard isOn || HazardService.isOn else { return }
-        let request = BGAppRefreshTaskRequest(identifier: taskID)
-        request.earliestBeginDate = Date().addingTimeInterval(15 * 60)
-        try? BGTaskScheduler.shared.submit(request)
     }
 
     private static func removePending(_ center: UNUserNotificationCenter) async {

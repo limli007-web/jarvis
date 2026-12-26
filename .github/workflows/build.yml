@@ -10,22 +10,25 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: xcode-27
-    timeout-minutes: 40
+    # Apple 晶片主機常排不到；Intel 主機用 Xcode 26 也能編譯。
+    runs-on: macos-26-intel
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Prepare
         run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcodebuild -version
           brew install xcodegen
           scripts/fetch-voice.sh
           xcodegen generate
       - name: Test
         run: |
           set -o pipefail
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print(next(d['udid'] for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if 'Pro Max' in d['name']))")
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if 'Pro Max' in d['name']][-1])")
           echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true; xcrun simctl bootstatus "$UDID" | tail -1
           xcodebuild test -project Jarvis.xcodeproj -scheme Jarvis \
-            -destination "id=$UDID" -derivedDataPath build | tee test.log
+            -destination "id=$UDID" -derivedDataPath build -parallel-testing-enabled NO ONLY_ACTIVE_ARCH=YES ARCHS=x86_64 | tee test.log
       - name: Build unsigned app
         run: |
           set -o pipefail

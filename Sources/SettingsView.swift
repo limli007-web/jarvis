@@ -11,7 +11,7 @@ struct SettingsView: View {
     @AppStorage(VoiceChoice.speedKey) private var speed = VoiceSpeed.normal
     @AppStorage(WeatherAlertService.enabledKey) private var weatherAlerts = true
     @AppStorage(HazardService.enabledKey) private var hazardAlerts = true
-    @AppStorage(HazardService.travelKey) private var followsMovement = false
+    @AppStorage(BackgroundMode.key) private var background = BackgroundMode.saver
     @AppStorage(MapApp.key) private var mapApp = MapApp.apple
     @State private var checks: [CheckResult] = []
     @State private var message = ""
@@ -58,6 +58,7 @@ struct SettingsView: View {
                     }
                     NavigationLink("使用習慣") { HabitView() }
                     NavigationLink("授權與連接") { PermissionView() }
+                    NavigationLink { BackgroundView() } label: { LabeledContent("背景運行", value: background.rawValue) }
                 }
 
                 Section {
@@ -88,17 +89,13 @@ struct SettingsView: View {
                 Section {
                     Toggle("附近重大事故提醒", isOn: $hazardAlerts)
                     if hazardAlerts {
-                        Toggle("移動時在背景檢查", isOn: $followsMovement)
-                        if followsMovement, !HazardService.shared.canFollow, let settings = URL(string: UIApplication.openSettingsURLString) {
-                            Link("定位要選「永遠」才有效，點這裡設定", destination: settings)
-                        }
                         if let time = HazardService.shared.checkedAt { LabeledContent("上次檢查", value: time.formatted(TodayView.stamp)) }
                     }
                     Picker("導航使用", selection: $mapApp) { ForEach(MapApp.allCases) { Text($0.rawValue).tag($0) } }
                 } header: {
                     Text("附近事故與地圖")
                 } footer: {
-                    Text("2 公里內的重大火災、5 公里內的重大車禍會提醒你避開，同一起只提醒一次。消防局只公開到路名，距離是估計值。app 開著時每 3 分鐘檢查；關閉時由 iOS 決定，可能延遲或漏掉。")
+                    Text("2 公里內的重大火災、5 公里內的重大車禍會提醒你避開，同一起只提醒一次。消防局只公開到路名，距離是估計值。app 開著時每 3 到 8 分鐘檢查，低電量時更久；關閉時由 iOS 決定，可能延遲或漏掉。")
                 }
 
                 Section {
@@ -132,10 +129,6 @@ struct SettingsView: View {
             .task { checks = await Diagnostics.run() }
             .onChange(of: weatherAlerts) { Task { await WeatherAlertService.refresh(inBackground: false) } }
             .onChange(of: hazardAlerts) { HazardService.shared.updateMonitoring(); Task { await HazardService.shared.check(inBackground: false) } }
-            .onChange(of: followsMovement) {
-                if followsMovement { HazardService.shared.askToFollow() }
-                HazardService.shared.updateMonitoring()
-            }
             .onChange(of: voice) { sample() }
             .onChange(of: speed) { sample() }
         }

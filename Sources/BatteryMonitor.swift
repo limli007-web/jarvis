@@ -24,8 +24,9 @@ final class BatteryMonitor {
         return level < 0 ? nil : Int((level * 100).rounded())
     }
 
-    private var isCharging: Bool {
-        [.charging, .full].contains(UIDevice.current.batteryState)
+    var isCharging: Bool {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        return [.charging, .full].contains(UIDevice.current.batteryState)
     }
 
     private func check() {
