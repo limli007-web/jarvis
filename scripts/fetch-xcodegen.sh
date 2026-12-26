@@ -3,7 +3,7 @@
 # Homebrew 已不提供 Intel 版，從原始碼編譯要 6 分鐘以上，還可能卡住。
 set -euo pipefail
 version=2.49.1
-sum=0000000000000000000000000000000000000000000000000000000000000000
+sum=85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
 tmp=$(mktemp -d)
 curl -fsSL --retry 3 --max-time 300 -o "$tmp/x.zip" \
   "https://github.com/yonaskolb/XcodeGen/releases/download/$version/xcodegen.zip"
