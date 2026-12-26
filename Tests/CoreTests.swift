@@ -85,6 +85,44 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(LocalModel.accept("爆炸案造成72人死亡、37人受傷。", for: news))
     }
 
+    func testRejectsSummaryWithInventedClause() {
+        let news = item("爆炸 27死", "爆炸案死亡人數增至27人，另外有37人受傷。")
+        XCTAssertFalse(LocalModel.accept("爆炸案死亡人數增至27人，警方懷疑是恐怖組織策劃攻擊。", for: news))
+    }
+
+    private func trending(_ title: String, related: [String]) -> NewsItem {
+        var news = item(title, "", outlet: "udn")
+        news.trendRank = 0
+        news.relatedHeadlines = related
+        return news
+    }
+
+    func testHeadlineOnlyNewsIsReadAsIsWithoutTheModel() async {
+        let news = trending("傅崐萁前主任選上主席秒退黨！吉安鄉代會大爆冷", related: ["吉安鄉代會主席選舉結果出爐 當選人宣布退黨"])
+        XCTAssertEqual(news.sourceText, news.title)
+        XCTAssertNil(LocalModel.prompt(for: news))
+        let summary = await LocalModel.summarize(news)
+        XCTAssertEqual(summary, news.title)
+
+        let article = item("標題", "這是內文。")
+        XCTAssertEqual(LocalModel.prompt(for: article), "新聞：\n標題\n這是內文。")
+    }
+
+    func testFindsArticleThroughRelatedHeadline() {
+        let title = "周末最凍！北部高溫僅12度 周一清晨下探8度"
+        let article = item("行憲紀念日連假低溫特報 氣象署籲注意保暖",
+                           "中央氣象署今天發布低溫特報，提醒行憲紀念日連假期間外出民眾注意保暖。")
+        let matched = NewsRanker.pick([trending(title, related: ["氣象署發布低溫特報 籲連假注意保暖"]), article], now: now)
+        XCTAssertEqual(matched.map(\.item), [article])
+
+        // 太短的標題和不相干的標題都不能拿來合併，這則就維持沒有內文。
+        for related in [["低溫特報"], ["國道三號連環追撞 多輛車受損回堵"]] {
+            let separate = NewsRanker.pick([trending(title, related: related), article], now: now)
+            XCTAssertEqual(separate.count, 2)
+            XCTAssertEqual(separate.first?.item.body, "")
+        }
+    }
+
     func testCommands() {
         XCTAssertEqual(Command.parse("記住，我對花生過敏。"), .remember("我對花生過敏"))
         XCTAssertEqual(Command.parse("你記得什麼？"), .listMemories)

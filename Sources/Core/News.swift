@@ -41,12 +41,12 @@ struct NewsItem: Sendable, Equatable {
     var trendRank: Int?
     /// 熱門排行列出的其他報導媒體。
     var alsoReportedBy: Set<String> = []
-    /// 其他媒體對同一件事下的標題。
+    /// 其他媒體對同一件事下的標題；只用來找出同一件事的報導，不當成摘要依據。
     var relatedHeadlines: [String] = []
 
     /// 摘要唯一能依據的文字。
     var sourceText: String {
-        ([title] + (body.isEmpty ? relatedHeadlines : [body])).joined(separator: "\n")
+        body.isEmpty ? title : title + "\n" + body
     }
 
     var isTruncated: Bool { body.hasSuffix("…") || body.hasSuffix("...") }
@@ -146,7 +146,11 @@ enum NewsRanker {
         let item: NewsItem
         let title: Set<String>
         let full: Set<String>
+        /// 熱門排行列出的其他標題。太短的標題容易誤中，不拿來比對。
+        let aliases: [Set<String>]
     }
+
+    private static let minimumAliasSize = 8
 
     static func pick(_ items: [NewsItem], now: Date, boost: [Topic: Double] = [:],
                      domestic: Int = 3, world: Int = 2) -> [RankedNews] {
@@ -172,8 +176,10 @@ enum NewsRanker {
         var groups: [[Entry]] = []
         for item in ordered {
             let entry = Entry(item: item, title: TextTools.bigrams(item.title),
-                              full: TextTools.bigrams(item.title + " " + item.body))
-            if let index = groups.firstIndex(where: { sameStory(entry, $0[0]) }) {
+                              full: TextTools.bigrams(item.title + " " + item.body),
+                              aliases: item.relatedHeadlines.map(TextTools.bigrams)
+                                  .filter { $0.count >= minimumAliasSize })
+            if let index = bestMatch(entry, in: groups) {
                 groups[index].append(entry)
             } else {
                 groups.append([entry])
@@ -190,10 +196,26 @@ enum NewsRanker {
         return item.body.count >= 20 && !["訂閱", "更多內容", "請見影片"].contains(where: item.body.contains)
     }
 
-    private static func sameStory(_ a: Entry, _ b: Entry) -> Bool {
-        guard a.item.region == b.item.region else { return false }
-        return max(TextTools.containment(a.title, in: b.full),
-                   TextTools.containment(b.title, in: a.full)) >= threshold
+    /// 併入最像的那一群，同分時取排在前面的。
+    private static func bestMatch(_ entry: Entry, in groups: [[Entry]]) -> Int? {
+        var best: (index: Int, score: Double)?
+        for (index, group) in groups.enumerated() {
+            let score = similarity(entry, group[0])
+            if score >= threshold && score > (best?.score ?? 0) { best = (index, score) }
+        }
+        return best?.index
+    }
+
+    private static func similarity(_ a: Entry, _ b: Entry) -> Double {
+        guard a.item.region == b.item.region else { return 0 }
+        func overlap(_ title: Set<String>, _ full: Set<String>, _ other: Entry) -> Double {
+            max(TextTools.containment(title, in: other.full), TextTools.containment(other.title, in: full))
+        }
+        let direct = overlap(a.title, a.full, b)
+        // 各家標題用字不同，所以熱門新聞也用它的其他標題去找有內文的報導；兩則熱門新聞之間不這樣比。
+        guard (a.item.trendRank == nil) != (b.item.trendRank == nil) else { return direct }
+        let (trend, article) = a.item.trendRank == nil ? (b, a) : (a, b)
+        return trend.aliases.reduce(direct) { max($0, overlap($1, $1, article)) }
     }
 
     private static func outlets(_ cluster: [NewsItem]) -> Set<String> {
