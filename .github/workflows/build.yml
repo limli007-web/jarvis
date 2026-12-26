@@ -17,10 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Prepare
+        timeout-minutes: 15
         run: |
-          brew install xcodegen
+          xcodegen=$(scripts/fetch-xcodegen.sh)
           scripts/fetch-voice.sh
-          xcodegen generate
+          "$xcodegen/xcodegen" generate
       - name: Test
         run: |
           set -o pipefail
