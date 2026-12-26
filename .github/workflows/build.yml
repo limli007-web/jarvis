@@ -11,7 +11,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: xcode-27
+    # arm64 機器常分配不到，分支測試改用 Intel；main 的正式版仍用 Xcode 27。
+    runs-on: ${{ startsWith(github.ref, 'refs/heads/claude/') && 'macos-26-intel' || 'xcode-27' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
