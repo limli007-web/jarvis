@@ -28,7 +28,7 @@ struct BackgroundView: View {
                     status("背景 App 重新整理", ok: canRefresh, needs: power.isLowPowerMode ? "低耗電模式會暫停這一項" : "請到設定開啟") { openSettings() }
                 }
                 Section {
-                    Text("省電中：電量低於 20% 或低耗電模式時，最久 1 小時才查一次。").foregroundStyle(power.isTight ? .primary : .secondary)
+                    Text("電量低於 20% 或開低耗電模式時，檢查間隔會拉長到約 1 小時。").foregroundStyle(power.isTight ? .primary : .secondary)
                     Text("新聞摘要等充電時先做好，早上播報就不用重算。").foregroundStyle(.secondary)
                 } header: {
                     Text("自動省電")
